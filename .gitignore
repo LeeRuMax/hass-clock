@@ -6,6 +6,8 @@ local.properties
 *.keystore
 *.jks
 *.apk
+*.aab
+play-store/
 .idea/
 *.iml
 .DS_Store

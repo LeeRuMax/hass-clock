@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HassClock</string>
+    <string name="next_alarm">Volgende wekker</string>
+    <string name="sleep_short">Slaapstand</string>
+
+    <string name="widget_digital_label">Digitaal</string>
+    <string name="widget_digital_desc">Digitale pilklok met datum en volgende wekker</string>
+
+    <string name="widget_stacked_label">Gestapeld</string>
+    <string name="widget_stacked_desc">Hoge gestapelde digitale klok</string>
+
+    <string name="widget_analog_label">Analoog</string>
+    <string name="widget_analog_desc">Analoge wijzerplaat</string>
+
+    <string name="widget_alarm_label">Wekker</string>
+    <string name="widget_alarm_desc">Wekkerkaart met directe aan/uit-knop</string>
+
+    <string name="widget_compact_label">Klokbalk + Slaapstand</string>
+    <string name="widget_compact_desc">Brede digitale klok met wekker en Slaapstand</string>
+
+    <string name="widget_world_label">Dubbel digitaal / Wereld</string>
+    <string name="widget_world_desc">Twee wereldtijden naast elkaar</string>
+
+    <string name="widget_dual_analog_label">Dubbel analoog</string>
+    <string name="widget_dual_analog_desc">Twee analoge wereldklokken met dag/nacht</string>
+
+    <string name="widget_stopwatch_label">Stopwatch</string>
+    <string name="widget_stopwatch_desc">Directe stopwatch met start en reset</string>
+
+    <string name="tab_alarms">Wekkers</string>
+    <string name="tab_world">Wereldklok</string>
+    <string name="tab_timers">Timers</string>
+    <string name="tab_stopwatch">Stopwatch</string>
+    <string name="tab_bedtime">Bedtijd</string>
+</resources>

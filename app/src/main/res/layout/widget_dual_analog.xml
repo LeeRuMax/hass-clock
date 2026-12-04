@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:padding="2dp">
+
+    <!-- Samsung Dual Analog Clock (4x2): City 1 -->
+    <LinearLayout
+        android:id="@+id/widget_dual_card_1"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginEnd="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_bg_card_ha"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <AnalogClock
+            android:id="@+id/widget_dual_analog_1"
+            android:layout_width="78dp"
+            android:layout_height="78dp"
+            android:dial="@drawable/ic_analog_dial_light"
+            android:hand_hour="@drawable/ic_analog_hand_hour_light"
+            android:hand_minute="@drawable/ic_analog_hand_minute" />
+
+        <TextView
+            android:id="@+id/widget_dual_city_1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Amsterdam"
+            android:textColor="#EDF2FC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_dual_sub_1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="Lokaal"
+            android:textColor="#9EB4C8"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- City 2 -->
+    <LinearLayout
+        android:id="@+id/widget_dual_card_2"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_bg_card_ha"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <AnalogClock
+            android:id="@+id/widget_dual_analog_2"
+            android:layout_width="78dp"
+            android:layout_height="78dp"
+            android:dial="@drawable/ic_analog_dial_dark"
+            android:hand_hour="@drawable/ic_analog_hand_hour_dark"
+            android:hand_minute="@drawable/ic_analog_hand_minute" />
+
+        <TextView
+            android:id="@+id/widget_dual_city_2"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="London"
+            android:textColor="#EDF2FC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_dual_sub_2"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="-1 u"
+            android:textColor="#9EB4C8"
+            android:textSize="11sp" />
+    </LinearLayout>
+</LinearLayout>

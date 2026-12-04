@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:padding="4dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginEnd="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_bg_card_ha"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <AnalogClock
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:dial="@drawable/ic_analog_dial_light"
+            android:hand_hour="@drawable/ic_analog_hand_hour_light"
+            android:hand_minute="@drawable/ic_analog_hand_minute" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Amsterdam"
+            android:textColor="#EDF2FC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Lokaal"
+            android:textColor="#9EB4C8"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_bg_card_ha"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <AnalogClock
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:dial="@drawable/ic_analog_dial_dark"
+            android:hand_hour="@drawable/ic_analog_hand_hour_dark"
+            android:hand_minute="@drawable/ic_analog_hand_minute" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="New York"
+            android:textColor="#EDF2FC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="-6 u"
+            android:textColor="#9EB4C8"
+            android:textSize="11sp" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:padding="2dp">
+
+    <!-- City 1 card (Google World / Samsung Dual Digital) -->
+    <LinearLayout
+        android:id="@+id/widget_world_card_1"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginEnd="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_bg_card_google"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <TextView
+            android:id="@+id/widget_world_city_1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Amsterdam"
+            android:textColor="#DCE4F5"
+            android:textSize="13sp" />
+
+        <TextClock
+            android:id="@+id/widget_world_time_1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif"
+            android:format12Hour="h:mm"
+            android:format24Hour="HH:mm"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="#EDF2FC"
+            android:textSize="36sp" />
+
+        <TextView
+            android:id="@+id/widget_world_sub_1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:maxLines="1"
+            android:text="Lokaal"
+            android:textColor="#9EB4C8"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- City 2 card -->
+    <LinearLayout
+        android:id="@+id/widget_world_card_2"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_bg_card_google"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <TextView
+            android:id="@+id/widget_world_city_2"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="London"
+            android:textColor="#DCE4F5"
+            android:textSize="13sp" />
+
+        <TextClock
+            android:id="@+id/widget_world_time_2"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif"
+            android:format12Hour="h:mm"
+            android:format24Hour="HH:mm"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="#EDF2FC"
+            android:textSize="36sp" />
+
+        <TextView
+            android:id="@+id/widget_world_sub_2"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:maxLines="1"
+            android:text="-1 u"
+            android:textColor="#9EB4C8"
+            android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>

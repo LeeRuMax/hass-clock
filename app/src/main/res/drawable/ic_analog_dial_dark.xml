@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <!-- Crisp Home Assistant / Samsung dark analog face -->
+    <path
+        android:fillColor="#EB1C1C1C"
+        android:strokeColor="#33FFFFFF"
+        android:strokeWidth="2"
+        android:pathData="M100,4 A96,96 0 1,1 99.9,4 Z" />
+    <!-- 12 major/minor hour ticks -->
+    <!-- 12, 3, 6, 9 bold HA-blue accent ticks -->
+    <path android:strokeColor="#29B6F6" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M100,16 L100,30" />
+    <path android:strokeColor="#29B6F6" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M184,100 L170,100" />
+    <path android:strokeColor="#29B6F6" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M100,184 L100,170" />
+    <path android:strokeColor="#29B6F6" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M16,100 L30,100" />
+    <!-- 1, 2, 4, 5, 7, 8, 10, 11 subtle white ticks -->
+    <path android:strokeColor="#88FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M142,27.3 L137,35.9" />
+    <path android:strokeColor="#88FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M172.7,58 L164.1,63" />
+    <path android:strokeColor="#88FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M172.7,142 L164.1,137" />
+    <path android:strokeColor="#88FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M142,172.7 L137,164.1" />
+    <path android:strokeColor="#88FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M58,172.7 L63,164.1" />
+    <path android:strokeColor="#88FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M27.3,142 L35.9,137" />
+    <path android:strokeColor="#88FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M27.3,58 L35.9,63" />
+    <path android:strokeColor="#88FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M58,27.3 L63,35.9" />
+</vector>

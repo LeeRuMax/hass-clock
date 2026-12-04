@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HassClock</string>
+    <string name="next_alarm">Next alarm</string>
+    <string name="sleep_short">Sleep</string>
+
+    <string name="widget_digital_label">Digital</string>
+    <string name="widget_digital_desc">Digital pill clock with date and next alarm</string>
+
+    <string name="widget_stacked_label">Stacked</string>
+    <string name="widget_stacked_desc">Tall stacked digital clock with date and alarm</string>
+
+    <string name="widget_analog_label">Analog</string>
+    <string name="widget_analog_desc">Analog clock dial</string>
+
+    <string name="widget_alarm_label">Alarm</string>
+    <string name="widget_alarm_desc">Quick alarm card with 1-tap toggle</string>
+
+    <string name="widget_compact_label">Clock Bar + Sleep</string>
+    <string name="widget_compact_desc">Wide digital clock with next alarm and Sleep Mode</string>
+
+    <string name="widget_world_label">Dual Digital / World</string>
+    <string name="widget_world_desc">Two world cities side by side</string>
+
+    <string name="widget_dual_analog_label">Dual Analog</string>
+    <string name="widget_dual_analog_desc">Two analog world clocks with day/night dial</string>
+
+    <string name="widget_stopwatch_label">Stopwatch</string>
+    <string name="widget_stopwatch_desc">Interactive stopwatch with start and reset</string>
+
+    <string name="tab_alarms">Alarms</string>
+    <string name="tab_world">World Clock</string>
+    <string name="tab_timers">Timers</string>
+    <string name="tab_stopwatch">Stopwatch</string>
+    <string name="tab_bedtime">Bedtime</string>
+</resources>

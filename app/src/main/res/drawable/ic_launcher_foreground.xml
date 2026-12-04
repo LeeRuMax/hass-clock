@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Alarm bell ears -->
+    <path
+        android:fillColor="#FFAB40"
+        android:pathData="M31,31 L39,24 L43,29 L35,36 Z" />
+    <path
+        android:fillColor="#FFAB40"
+        android:pathData="M77,31 L69,24 L65,29 L73,36 Z" />
+    <!-- Outer clock ring -->
+    <path
+        android:fillColor="#4FC3F7"
+        android:pathData="M54,30 C40.75,30 30,40.75 30,54 C30,67.25 40.75,78 54,78 C67.25,78 78,67.25 78,54 C78,40.75 67.25,30 54,30 Z M54,72 C44.06,72 36,63.94 36,54 C36,44.06 44.06,36 54,36 C63.94,36 72,44.06 72,54 C72,63.94 63.94,72 54,72 Z" />
+    <!-- Home roof silhouette + clock hands inside -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,40 L54,54 L64,60 L61.5,64 L49.5,56.5 L49.5,40 Z" />
+    <path
+        android:fillColor="#FFAB40"
+        android:pathData="M54,51 A3,3 0 1,0 54,57 A3,3 0 1,0 54,51 Z" />
+</vector>

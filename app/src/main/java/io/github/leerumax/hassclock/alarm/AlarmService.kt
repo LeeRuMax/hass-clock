@@ -204,9 +204,12 @@ class AlarmService : Service() {
                     var ok = false
                     var resolvedSpUri = spotifyAppUri
 
-                    // For explicit Direct Spotify alarms, try Spotify Connect first if matching speaker is online
-                    // (works directly even when Music Assistant's Spotify provider needs re-authentication).
-                    if (alarm.soundSource == SoundSource.SPOTIFY && spCfg.isConnected) {
+                    // For explicit Direct Spotify alarms on non-MA speakers (e.g. standalone Sonos/Cast), try Spotify Connect first.
+                    // For Music Assistant speakers, go straight to Music Assistant (faster & exact entity targeting) and keep
+                    // Spotify Connect below as automatic rescue if MA fails.
+                    val spkIsMa = alarm.haSpeakerIsMusicAssistant ||
+                        store.current.haCache.speakers.any { it.entityId == alarm.haSpeakerEntityId && it.isMusicAssistant }
+                    if (alarm.soundSource == SoundSource.SPOTIFY && !spkIsMa && spCfg.isConnected) {
                         if (resolvedSpUri.isBlank()) {
                             resolvedSpUri = resolveSpotifyUriForPlayback(store, spCfg, alarm, spotifyAppUri)
                         }

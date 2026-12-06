@@ -19,16 +19,19 @@ import io.github.leerumax.hassclock.model.SpeakerType
 import io.github.leerumax.hassclock.spotify.SpotifyClient
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Plays a 5-second live preview of an alarm's chosen sound, volume, and speaker right from the Alarm Editor.
- * Automatically stops after 5 seconds (or immediately when cancelled / dialog closed), and reports diagnostic
- * status if Home Assistant, Music Assistant, or Spotify Connect rejects playback.
+ * Automatically stops after playback actually starts (plus buffering margin for network speakers), or immediately
+ * when cancelled / dialog closed, and reports diagnostic status if Home Assistant, Music Assistant, or Spotify Connect
+ * rejects playback.
  */
 object AlarmPreviewPlayer {
 
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
+    private val sessionGen = AtomicLong(0L)
     private var mediaPlayer: MediaPlayer? = null
     private var activeHaSpeaker: String = ""
     private var activeSpotifyDev: String = ""
@@ -41,6 +44,7 @@ object AlarmPreviewPlayer {
         onStateChanged: (playing: Boolean, status: String) -> Unit,
     ) {
         stop(context)
+        val myGen = sessionGen.incrementAndGet()
         val appCtx = context.applicationContext
         val store = ClockStore.get(appCtx)
         val haCfg = store.current.haConfig
@@ -49,22 +53,39 @@ object AlarmPreviewPlayer {
 
         var lastStatus = ""
         fun emitStatus(msg: String) {
+            if (sessionGen.get() != myGen) return
             lastStatus = msg
-            handler.post { onStateChanged(true, msg) }
+            handler.post {
+                if (sessionGen.get() == myGen) onStateChanged(true, msg)
+            }
         }
 
         onStateChanged(true, "")
 
         val stopTask = Runnable {
+            if (sessionGen.get() != myGen) return@Runnable
             stop(appCtx)
             onStateChanged(false, lastStatus)
         }
         autoStopRunnable = stopTask
-        handler.postDelayed(stopTask, durationMs)
+        // Safety cap while network calls are in flight; rescheduled once playback actually starts.
+        handler.postDelayed(stopTask, (durationMs + 15_000L).coerceAtLeast(20_000L))
+
+        fun armStopAfterStart(extraBufferMs: Long = 0L): Boolean {
+            if (sessionGen.get() != myGen) return false
+            handler.post {
+                if (sessionGen.get() == myGen) {
+                    handler.removeCallbacks(stopTask)
+                    handler.postDelayed(stopTask, durationMs + extraBufferMs)
+                }
+            }
+            return true
+        }
 
         when (alarm.speakerType) {
             SpeakerType.HA_SPEAKER -> {
                 io.execute {
+                    if (sessionGen.get() != myGen) return@execute
                     val haCache = store.current.haCache
                     val cachedSpk = haCache.speakers.firstOrNull { it.entityId == alarm.haSpeakerEntityId }
                     val resolvedIsMa = alarm.haSpeakerIsMusicAssistant || (cachedSpk?.isMusicAssistant == true)
@@ -83,12 +104,15 @@ object AlarmPreviewPlayer {
 
                     if (entity.isBlank() || uri.isBlank() || !haCfg.isConfigured) {
                         emitStatus(if (nl) "Fallback: speaker/media ontbreekt" else "Fallback: speaker or media missing")
-                        handler.post { playLocalPhoneTone(appCtx, alarm) }
+                        if (armStopAfterStart(0L)) handler.post { playLocalPhoneTone(appCtx, alarm) }
                         return@execute
                     }
 
                     var spUri = ClockMath.toSpotifyAppUri(uri)
-                    if (alarm.soundSource == SoundSource.SPOTIFY && spCfg.isConnected) {
+                    // Only try Spotify Connect before HA when the chosen HA speaker is NOT a Music Assistant speaker.
+                    // For MA speakers (e.g. Sendspin / ESPHome / grouped MA players), go straight to Music Assistant
+                    // to avoid 1-2s Connect lookup latency, while keeping Spotify Connect as rescue fallback below.
+                    if (alarm.soundSource == SoundSource.SPOTIFY && !useMa && spCfg.isConnected) {
                         if (spUri.isBlank() && alarm.spotifyTitle.isNotBlank()) {
                             spUri = SpotifyClient.resolveUriByTitle(
                                 spCfg, alarm.spotifyTitle, alarm.spotifyMediaType, haCache.cachedPlaylists
@@ -99,7 +123,12 @@ object AlarmPreviewPlayer {
                                 spCfg, "", alarm.haSpeakerName, spUri, alarm.volumePercent, alarm.spotifyShuffle
                             ) { u -> store.updateSpotifyConfig { u } }
                             if (spRes.ok) {
-                                activeSpotifyDev = spRes.deviceId.orEmpty()
+                                val devId = spRes.deviceId.orEmpty()
+                                if (!armStopAfterStart(2_000L)) {
+                                    SpotifyClient.pausePlayback(store.current.spotifyConfig, devId) { u -> store.updateSpotifyConfig { u } }
+                                    return@execute
+                                }
+                                activeSpotifyDev = devId
                                 emitStatus("Spotify Connect: ${alarm.haSpeakerName}")
                                 return@execute
                             }
@@ -117,6 +146,10 @@ object AlarmPreviewPlayer {
                         radioMode = alarm.musicRadioMode,
                     )
                     if (res.ok) {
+                        if (!armStopAfterStart(2_000L)) {
+                            HaClient.stopHaSpeaker(haCfg, entity)
+                            return@execute
+                        }
                         activeHaSpeaker = entity
                         emitStatus(alarm.haSpeakerName.ifBlank { entity })
                     } else {
@@ -132,7 +165,12 @@ object AlarmPreviewPlayer {
                                     spCfg, "", alarm.haSpeakerName, spUri, alarm.volumePercent, alarm.spotifyShuffle
                                 ) { u -> store.updateSpotifyConfig { u } }
                                 if (spRes.ok) {
-                                    activeSpotifyDev = spRes.deviceId.orEmpty()
+                                    val devId = spRes.deviceId.orEmpty()
+                                    if (!armStopAfterStart(2_000L)) {
+                                        SpotifyClient.pausePlayback(store.current.spotifyConfig, devId) { u -> store.updateSpotifyConfig { u } }
+                                        return@execute
+                                    }
+                                    activeSpotifyDev = devId
                                     emitStatus("Spotify Connect: ${alarm.haSpeakerName}")
                                     return@execute
                                 }
@@ -140,12 +178,13 @@ object AlarmPreviewPlayer {
                         }
                         val detail = res.errorMessage.ifBlank { "HTTP ${res.code}" }
                         emitStatus("MA/HA: $detail")
-                        handler.post { playLocalPhoneTone(appCtx, alarm) }
+                        if (armStopAfterStart(0L)) handler.post { playLocalPhoneTone(appCtx, alarm) }
                     }
                 }
             }
             SpeakerType.SPOTIFY_CONNECT -> {
                 io.execute {
+                    if (sessionGen.get() != myGen) return@execute
                     var spUri = ClockMath.toSpotifyAppUri(alarm.spotifyUri)
                     if (spUri.isBlank() && spCfg.isConnected && alarm.spotifyTitle.isNotBlank()) {
                         spUri = SpotifyClient.resolveUriByTitle(
@@ -158,13 +197,18 @@ object AlarmPreviewPlayer {
                         ) { u -> store.updateSpotifyConfig { u } }
                     } else null
                     if (res != null && res.ok) {
-                        activeSpotifyDev = res.deviceId.orEmpty()
+                        val devId = res.deviceId.orEmpty()
+                        if (!armStopAfterStart(2_000L)) {
+                            SpotifyClient.pausePlayback(store.current.spotifyConfig, devId) { u -> store.updateSpotifyConfig { u } }
+                            return@execute
+                        }
+                        activeSpotifyDev = devId
                         emitStatus("Spotify: ${alarm.spotifyDeviceName}")
                     } else {
                         emitStatus(res?.error?.ifBlank {
                             if (nl) "Spotify niet gekoppeld" else "Spotify not connected"
                         } ?: if (nl) "Spotify niet gekoppeld" else "Spotify not connected")
-                        handler.post { playLocalPhoneTone(appCtx, alarm) }
+                        if (armStopAfterStart(0L)) handler.post { playLocalPhoneTone(appCtx, alarm) }
                     }
                 }
             }
@@ -173,50 +217,56 @@ object AlarmPreviewPlayer {
                     SoundSource.MUSIC_ASSISTANT -> {
                         if (alarm.spotifyUri.isNotBlank()) {
                             io.execute {
+                                if (sessionGen.get() != myGen) return@execute
                                 val spUri = ClockMath.toSpotifyAppUri(alarm.spotifyUri)
                                 if (spUri.isNotBlank() && spCfg.isConnected) {
-                                    if (tryPreviewOnPhoneSpotify(store, spUri, alarm, ::emitStatus)) return@execute
+                                    if (tryPreviewOnPhoneSpotify(store, spUri, alarm, ::emitStatus, myGen, ::armStopAfterStart)) return@execute
                                 }
                                 val streamUrl = PhoneAudioResolver.resolveDirectStreamUrl(alarm.spotifyUri, alarm.spotifyTitle, alarm.spotifyMediaType)
                                 if (streamUrl != null) {
                                     emitStatus(alarm.spotifyTitle.ifBlank { "Radio" })
-                                    handler.post { playUrlOnPhone(appCtx, streamUrl, alarm) }
+                                    if (armStopAfterStart(1_000L)) handler.post { playUrlOnPhone(appCtx, streamUrl, alarm) }
                                     return@execute
                                 }
                                 if (spCfg.isConnected && alarm.spotifyTitle.isNotBlank()) {
                                     val rescued = SpotifyClient.resolveUriByTitle(
                                         spCfg, alarm.spotifyTitle, alarm.spotifyMediaType, store.current.haCache.cachedPlaylists
                                     ) { u -> store.updateSpotifyConfig { u } }.orEmpty()
-                                    if (rescued.isNotBlank() && tryPreviewOnPhoneSpotify(store, rescued, alarm, ::emitStatus)) {
+                                    if (rescued.isNotBlank() && tryPreviewOnPhoneSpotify(store, rescued, alarm, ::emitStatus, myGen, ::armStopAfterStart)) {
                                         return@execute
                                     }
                                 }
                                 emitStatus(if (nl) "Telefoon: stream niet beschikbaar" else "Phone: stream unavailable")
-                                handler.post { playLocalPhoneTone(appCtx, alarm) }
+                                if (armStopAfterStart(0L)) handler.post { playLocalPhoneTone(appCtx, alarm) }
                             }
                         } else {
+                            armStopAfterStart(0L)
                             playLocalPhoneTone(appCtx, alarm)
                         }
                     }
                     SoundSource.SPOTIFY -> {
                         io.execute {
+                            if (sessionGen.get() != myGen) return@execute
                             var spUri = ClockMath.toSpotifyAppUri(alarm.spotifyUri)
                             if (spUri.isBlank() && spCfg.isConnected && alarm.spotifyTitle.isNotBlank()) {
                                 spUri = SpotifyClient.resolveUriByTitle(
                                     spCfg, alarm.spotifyTitle, alarm.spotifyMediaType, store.current.haCache.cachedPlaylists
                                 ) { u -> store.updateSpotifyConfig { u } }.orEmpty()
                             }
-                            if (spUri.isNotBlank() && spCfg.isConnected && tryPreviewOnPhoneSpotify(store, spUri, alarm, ::emitStatus)) {
+                            if (spUri.isNotBlank() && spCfg.isConnected && tryPreviewOnPhoneSpotify(store, spUri, alarm, ::emitStatus, myGen, ::armStopAfterStart)) {
                                 return@execute
                             }
                             emitStatus(
                                 if (nl) "Open Spotify op telefoon of kies een actief apparaat"
                                 else "Open Spotify on phone or select an active device"
                             )
-                            handler.post { playLocalPhoneTone(appCtx, alarm) }
+                            if (armStopAfterStart(0L)) handler.post { playLocalPhoneTone(appCtx, alarm) }
                         }
                     }
-                    SoundSource.SYSTEM_ALARM -> playLocalPhoneTone(appCtx, alarm)
+                    SoundSource.SYSTEM_ALARM -> {
+                        armStopAfterStart(0L)
+                        playLocalPhoneTone(appCtx, alarm)
+                    }
                 }
             }
         }
@@ -227,6 +277,8 @@ object AlarmPreviewPlayer {
         spUri: String,
         alarm: Alarm,
         emitStatus: (String) -> Unit,
+        myGen: Long,
+        armStopAfterStart: (Long) -> Boolean,
     ): Boolean {
         val spCfg = store.current.spotifyConfig
         val devs = SpotifyClient.getDevices(spCfg) { u -> store.updateSpotifyConfig { u } }
@@ -237,7 +289,12 @@ object AlarmPreviewPlayer {
             store.current.spotifyConfig, phoneDev.id, phoneDev.name, spUri, alarm.volumePercent, alarm.spotifyShuffle
         ) { u -> store.updateSpotifyConfig { u } }
         if (res.ok) {
-            activeSpotifyDev = res.deviceId.orEmpty()
+            val devId = res.deviceId.orEmpty()
+            if (sessionGen.get() != myGen || !armStopAfterStart(1_500L)) {
+                SpotifyClient.pausePlayback(store.current.spotifyConfig, devId) { u -> store.updateSpotifyConfig { u } }
+                return true
+            }
+            activeSpotifyDev = devId
             emitStatus("Spotify: ${phoneDev.name}")
             return true
         }
@@ -245,6 +302,7 @@ object AlarmPreviewPlayer {
     }
 
     fun stop(context: Context) {
+        sessionGen.incrementAndGet()
         autoStopRunnable?.let { handler.removeCallbacks(it) }
         autoStopRunnable = null
         runCatching {

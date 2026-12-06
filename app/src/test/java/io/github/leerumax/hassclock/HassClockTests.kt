@@ -71,7 +71,73 @@ class HassClockTests {
         assertEquals(100, end)
         assertTrue(start < quarter && quarter < mid && mid < end)
         assertEquals(2200, ClockMath.sunriseKelvin(0f))
-        assertEquals(3600, ClockMath.sunriseKelvin(1f))
+        assertEquals(4000, ClockMath.sunriseKelvin(1f))
+        assertEquals(2000, ClockMath.sunriseKelvin(0f, startK = 2000, endK = 5000))
+        assertEquals(3500, ClockMath.sunriseKelvin(0.5f, startK = 2000, endK = 5000))
+        assertEquals(5000, ClockMath.sunriseKelvin(1f, startK = 2000, endK = 5000))
+        assertEquals(2202, ClockMath.clampKelvin(1800, 2202, 4504))
+        assertEquals(4504, ClockMath.clampKelvin(6500, 2202, 4504))
+        assertEquals(3200, ClockMath.clampKelvin(3200, 2202, 4504))
+    }
+
+    @Test
+    fun sunriseRgbFollowsExactFiveStopColorCurve() {
+        assertEquals(Triple(255, 0, 0), ClockMath.sunriseRgb(0.0f))      // #ff0000
+        assertEquals(Triple(255, 77, 0), ClockMath.sunriseRgb(0.25f))    // #ff4d00
+        assertEquals(Triple(255, 103, 0), ClockMath.sunriseRgb(0.50f))   // #ff6700
+        assertEquals(Triple(255, 129, 0), ClockMath.sunriseRgb(0.75f))   // #ff8100
+        assertEquals(Triple(255, 167, 0), ClockMath.sunriseRgb(1.0f))    // #ffa700
+        // Smooth midpoint interpolation between stops
+        val midFirst = ClockMath.sunriseRgb(0.125f)
+        assertEquals(255, midFirst.first)
+        assertEquals(39, midFirst.second)
+        assertEquals(0, midFirst.third)
+        val midLast = ClockMath.sunriseRgb(0.875f)
+        assertEquals(255, midLast.first)
+        assertEquals(148, midLast.second)
+        assertEquals(0, midLast.third)
+    }
+
+    @Test
+    fun haSyncParsesLightColorModesAndKelvinLimits() {
+        val statesJson = """
+            [
+              {"entity_id":"light.bed_rgb","state":"off","attributes":{"friendly_name":"RGB Strip","supported_color_modes":["rgb","color_temp"],"min_color_temp_kelvin":2000,"max_color_temp_kelvin":6500}},
+              {"entity_id":"light.bed_ct","state":"off","attributes":{"friendly_name":"Bedside Lamp","supported_color_modes":["color_temp"],"min_color_temp_kelvin":2202,"max_color_temp_kelvin":4504}},
+              {"entity_id":"light.bed_mired","state":"off","attributes":{"friendly_name":"Legacy CT","supported_color_modes":["color_temp"],"min_mireds":250,"max_mireds":500}},
+              {"entity_id":"light.bed_dim","state":"off","attributes":{"friendly_name":"Ceiling Dimmer","supported_color_modes":["brightness"]}}
+            ]
+        """.trimIndent()
+        val tpl = "AREA|bedroom|Bedroom|light.bed_rgb,light.bed_ct,light.bed_mired,light.bed_dim"
+        val cache = HaClient.parseSyncData(statesJson, tpl)
+        val lights = cache.resolveLightObjects(listOf("bedroom"), emptyList()).associateBy { it.entityId }
+        assertEquals(4, lights.size)
+
+        val rgb = lights.getValue("light.bed_rgb")
+        assertTrue(rgb.capabilitiesSynced)
+        assertTrue(rgb.supportsColor)
+        assertTrue(rgb.supportsColorTemp)
+
+        val ct = lights.getValue("light.bed_ct")
+        assertTrue(ct.capabilitiesSynced)
+        assertFalse(ct.supportsColor)
+        assertTrue(ct.supportsColorTemp)
+        assertEquals(2202, ct.minColorTempKelvin)
+        assertEquals(4504, ct.maxColorTempKelvin)
+
+        val mired = lights.getValue("light.bed_mired")
+        assertTrue(mired.supportsColorTemp)
+        assertEquals(2000, mired.minColorTempKelvin)
+        assertEquals(4000, mired.maxColorTempKelvin)
+
+        val dim = lights.getValue("light.bed_dim")
+        assertTrue(dim.capabilitiesSynced)
+        assertFalse(dim.supportsColor)
+        assertFalse(dim.supportsColorTemp)
+
+        // JSON round-trip preserves capabilities
+        val reparsed = HaCache.fromJson(cache.toJson()).resolveLightObjects(listOf("bedroom"), emptyList()).associateBy { it.entityId }
+        assertEquals(lights, reparsed)
     }
 
     @Test
@@ -106,6 +172,9 @@ class HassClockTests {
             spotifyDeviceName = "Bedroom Speaker",
             wakeUpLightEnabled = true,
             wakeUpDurationMinutes = 15,
+            wakeUpWarmToCool = true,
+            wakeUpStartKelvin = 2000,
+            wakeUpEndKelvin = 4500,
             wakeUpAreaIds = listOf("office"),
             wakeUpLightEntityIds = listOf("light.study_dimmer"),
             haActionsOnDismiss = listOf(HaEntityAction("input_boolean.study_sleeping", "Study Sleeping", "turn_off")),
@@ -608,5 +677,63 @@ class HassClockTests {
         val fullJson = BackupManager.exportToJson(state, includeSecrets = true)
         assertTrue(fullJson.contains("SUPER_SECRET_TOKEN"))
         assertTrue(fullJson.contains("MY_SECRET_KEY"))
+    }
+
+    @Test
+    fun spotifyAppUriConversionHandlesMusicAssistantAndWebUrls() {
+        assertEquals(
+            "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M",
+            ClockMath.toSpotifyAppUri("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc"),
+        )
+        assertEquals(
+            "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M",
+            ClockMath.toSpotifyAppUri("spotify://playlist/37i9dQZF1DXcBWIGoYBM5M"),
+        )
+        assertEquals(
+            "spotify:album:12345ABCDE",
+            ClockMath.toSpotifyAppUri("spotify--inst123://album/12345ABCDE"),
+        )
+        assertEquals(
+            "spotify:track:4cOdK2wGLETKBW3PvgPWqT",
+            ClockMath.toSpotifyAppUri("spotify:track:4cOdK2wGLETKBW3PvgPWqT"),
+        )
+        assertTrue(ClockMath.isSpotifyUri("spotify://playlist/37i9dQZF1DXcBWIGoYBM5M"))
+        assertFalse(ClockMath.isSpotifyUri("library://playlist/42"))
+        assertFalse(ClockMath.isSpotifyUri("radiobrowser://radio/abc-123"))
+        assertEquals("", ClockMath.toSpotifyAppUri("library://playlist/42"))
+    }
+
+    @Test
+    fun spotifyConnectDeviceMatchingAndTitleResolutionWork() {
+        val devices = listOf(
+            SpotifyDevice(id = "d_living", name = "Living", type = "Speaker", isActive = false),
+            SpotifyDevice(id = "d_study", name = "Study", type = "Speaker", isActive = false),
+            SpotifyDevice(id = "d_phone_idle", name = "Old Phone", type = "Smartphone", isActive = false),
+            SpotifyDevice(id = "d_phone_active", name = "Galaxy S25", type = "Smartphone", isActive = true),
+        )
+        // Bidirectional & normalized speaker suffix matching ("Study speaker" -> "Study")
+        assertEquals("d_study", SpotifyClient.matchConnectDevice(devices, "", "Study speaker")?.id)
+        assertEquals("d_living", SpotifyClient.matchConnectDevice(devices, "", "Living Room")?.id)
+        assertEquals("d_living", SpotifyClient.matchConnectDevice(devices, "d_living", "Wrong Name")?.id)
+        assertNull(SpotifyClient.matchConnectDevice(devices, "", "Kitchen"))
+        assertEquals("d_phone_active", SpotifyClient.findPhoneConnectDevice(devices)?.id)
+
+        val catalog = listOf(
+            MediaCatalogItem("Morning Mix", "Playlist", "spotify:playlist:111", "playlist"),
+            MediaCatalogItem("Winter Holiday's Best", "Playlist", "spotify:playlist:222", "playlist"),
+            MediaCatalogItem("Morning Mix", "Track", "spotify:track:333", "track"),
+        )
+        assertEquals("spotify:playlist:111", SpotifyClient.matchCatalogItemByTitle(catalog, "morning mix", "playlist")?.uri)
+        assertEquals("spotify:track:333", SpotifyClient.matchCatalogItemByTitle(catalog, "Morning Mix", "track")?.uri)
+        assertEquals("spotify:playlist:222", SpotifyClient.matchCatalogItemByTitle(catalog, "Winter Holiday s Best", "playlist")?.uri)
+    }
+
+    @Test
+    fun haErrorMessageExtractorParsesJsonAndPlainFallback() {
+        assertEquals(
+            "There is nothing to play here.",
+            HaClient.extractHaErrorMessage("""{"message":"There is nothing to play here."}""", "HTTP 500"),
+        )
+        assertEquals("HTTP 500", HaClient.extractHaErrorMessage("", "HTTP 500"))
     }
 }

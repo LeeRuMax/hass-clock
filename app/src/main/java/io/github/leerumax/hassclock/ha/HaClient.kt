@@ -17,6 +17,13 @@ data class HaSyncResult(
     val error: String = "",
 )
 
+data class HaServiceResult(
+    val code: Int,
+    val errorMessage: String = "",
+) {
+    val ok: Boolean get() = code in 200..299
+}
+
 /**
  * Pure local-first, 100% generic Home Assistant REST API client.
  * Dynamically discovers every user's rooms (Areas), lights per room, speaker groups, room speakers,
@@ -99,17 +106,39 @@ object HaClient {
         service: String,
         data: JSONObject,
         allowExternal: Boolean = true,
-    ): Int {
+    ): Int = callServiceDetailed(config, domain, service, data, allowExternal).code
+
+    internal fun callServiceDetailed(
+        config: HaConfig,
+        domain: String,
+        service: String,
+        data: JSONObject,
+        allowExternal: Boolean = true,
+    ): HaServiceResult {
         val urls = config.candidateUrls(allowExternal = allowExternal)
-        if (urls.isEmpty() || config.token.isBlank()) return -1
-        var lastCode = -1
+        if (urls.isEmpty() || config.token.isBlank()) return HaServiceResult(-1, "HA not configured")
+        var last = HaServiceResult(-1, "HA unreachable")
         for (base in urls) {
             val r = request("POST", "$base/api/services/$domain/$service", config.token, data.toString())
-            if (r.code in 200..299) return r.code
-            lastCode = r.code
-            if (r.code == 401 || r.code == 400 || r.code == 404) return r.code
+            if (r.code in 200..299) return HaServiceResult(r.code)
+            val detail = extractHaErrorMessage(r.body, r.error)
+            last = HaServiceResult(r.code, detail)
+            // Stop immediately when HA itself answered and rejected the call (do not hammer other URLs to the same HA instance).
+            // Only fall over to another URL on network failure (-1) or reverse-proxy/gateway errors (502/503/504).
+            if (r.code == 400 || r.code == 401 || r.code == 403 || r.code == 404 || r.code == 500) {
+                return last
+            }
         }
-        return lastCode
+        return last
+    }
+
+    internal fun extractHaErrorMessage(body: String, fallback: String): String {
+        val trimmed = body.trim()
+        if (trimmed.startsWith("{")) {
+            val msg = runCatching { JSONObject(trimmed).optString("message", "").trim() }.getOrDefault("")
+            if (msg.isNotEmpty()) return msg
+        }
+        return trimmed.take(120).ifBlank { fallback }
     }
 
     fun isLocalReachable(config: HaConfig): Boolean {
@@ -258,6 +287,158 @@ object HaClient {
         return callService(config, "light", "turn_on", body, allowExternal = allowExternal)
     }
 
+    /**
+     * Capability-aware wake-up light update:
+     * - Color lights (rgb/rgbw/rgbww/hs/xy): ramp brightness + fixed sunrise RGB progression.
+     * - Tunable-white lights (color_temp only): ramp brightness + optional clamped Kelvin ramp.
+     * - Dimmer/on-off lights: ramp brightness only (never rejected by unsupported color fields).
+     * - Unsynced legacy lights: fall back to [setLightsBrightness] graceful retry.
+     */
+    fun setWakeUpLights(
+        config: HaConfig,
+        lights: List<HaLight>,
+        brightnessPct: Int,
+        transitionSec: Int = 15,
+        rgbColor: Triple<Int, Int, Int>? = null,
+        kelvin: Int? = null,
+        allowExternal: Boolean = false,
+    ): Boolean {
+        if (lights.isEmpty()) return false
+        val bri = brightnessPct.coerceIn(1, 100)
+        var anyOk = false
+
+        val colorLights = lights.filter { it.capabilitiesSynced && it.supportsColor }
+        val ctOnlyLights = lights.filter { it.capabilitiesSynced && !it.supportsColor && it.supportsColorTemp }
+        val simpleLights = lights.filter { it.capabilitiesSynced && !it.supportsColor && !it.supportsColorTemp }
+        val legacyLights = lights.filter { !it.capabilitiesSynced }
+
+        if (colorLights.isNotEmpty()) {
+            val body = JSONObject().apply {
+                put("entity_id", JSONArray(colorLights.map { it.entityId }))
+                put("brightness_pct", bri)
+                if (transitionSec > 0) put("transition", transitionSec)
+                if (rgbColor != null) {
+                    put("rgb_color", JSONArray().apply {
+                        put(rgbColor.first.coerceIn(0, 255))
+                        put(rgbColor.second.coerceIn(0, 255))
+                        put(rgbColor.third.coerceIn(0, 255))
+                    })
+                }
+            }
+            val ok = if (rgbColor != null) {
+                callService(config, "light", "turn_on", body, allowExternal = allowExternal) || run {
+                    body.remove("rgb_color")
+                    callService(config, "light", "turn_on", body, allowExternal = allowExternal)
+                }
+            } else {
+                callService(config, "light", "turn_on", body, allowExternal = allowExternal)
+            }
+            if (ok) anyOk = true
+        }
+
+        if (ctOnlyLights.isNotEmpty()) {
+            if (kelvin != null) {
+                val grouped = ctOnlyLights.groupBy { light ->
+                    ClockMath.clampKelvin(kelvin, light.minColorTempKelvin, light.maxColorTempKelvin)
+                }
+                for ((clampedK, groupLights) in grouped) {
+                    if (setLightsBrightness(
+                            config = config,
+                            entityIds = groupLights.map { it.entityId },
+                            brightnessPct = bri,
+                            transitionSec = transitionSec,
+                            kelvin = clampedK,
+                            allowExternal = allowExternal,
+                        )
+                    ) {
+                        anyOk = true
+                    }
+                }
+            } else {
+                if (setLightsBrightness(
+                        config = config,
+                        entityIds = ctOnlyLights.map { it.entityId },
+                        brightnessPct = bri,
+                        transitionSec = transitionSec,
+                        kelvin = null,
+                        allowExternal = allowExternal,
+                    )
+                ) {
+                    anyOk = true
+                }
+            }
+        }
+
+        if (simpleLights.isNotEmpty()) {
+            if (setLightsBrightness(
+                    config = config,
+                    entityIds = simpleLights.map { it.entityId },
+                    brightnessPct = bri,
+                    transitionSec = transitionSec,
+                    kelvin = null,
+                    allowExternal = allowExternal,
+                )
+            ) {
+                anyOk = true
+            }
+        }
+
+        if (legacyLights.isNotEmpty()) {
+            if (setLightsBrightness(
+                    config = config,
+                    entityIds = legacyLights.map { it.entityId },
+                    brightnessPct = bri,
+                    transitionSec = transitionSec,
+                    kelvin = kelvin,
+                    allowExternal = allowExternal,
+                )
+            ) {
+                anyOk = true
+            }
+        }
+
+        return anyOk
+    }
+
+    /** Refresh color/Kelvin capabilities for a single light via /api/states when cached without capabilities. */
+    fun refreshLightCapabilities(config: HaConfig, light: HaLight, allowExternal: Boolean = false): HaLight {
+        if (light.capabilitiesSynced) return light
+        val obj = getEntityState(config, light.entityId, allowExternal = allowExternal) ?: return light
+        val attrs = obj.optJSONObject("attributes") ?: return light
+        return applyLightCapabilities(light, attrs)
+    }
+
+    internal fun applyLightCapabilities(base: HaLight, attrs: JSONObject?): HaLight {
+        if (attrs == null) return base.copy(capabilitiesSynced = true)
+        val modesArr = attrs.optJSONArray("supported_color_modes")
+        val modes = mutableSetOf<String>()
+        if (modesArr != null) {
+            for (j in 0 until modesArr.length()) {
+                val m = modesArr.optString(j).trim().lowercase()
+                if (m.isNotEmpty()) modes += m
+            }
+        }
+        val supportsColor = modes.any { it in COLOR_MODES }
+        val supportsColorTemp = "color_temp" in modes
+        val minK = attrs.optInt("min_color_temp_kelvin", 0).takeIf { it > 0 }
+            ?: attrs.optInt("max_mireds", 0).takeIf { it > 0 }?.let { 1_000_000 / it }
+            ?: 2000
+        val maxK = attrs.optInt("max_color_temp_kelvin", 0).takeIf { it > 0 }
+            ?: attrs.optInt("min_mireds", 0).takeIf { it > 0 }?.let { 1_000_000 / it }
+            ?: 6500
+        val lo = minOf(minK, maxK).coerceIn(1000, 10000)
+        val hi = maxOf(minK, maxK).coerceIn(1000, 10000)
+        return base.copy(
+            supportsColor = supportsColor,
+            supportsColorTemp = supportsColorTemp,
+            minColorTempKelvin = lo,
+            maxColorTempKelvin = hi,
+            capabilitiesSynced = true,
+        )
+    }
+
+    private val COLOR_MODES = setOf("rgb", "rgbw", "rgbww", "hs", "xy")
+
     fun setSpeakerVolume(config: HaConfig, entityId: String, volumePercent: Int): Boolean {
         val body = JSONObject().apply {
             put("entity_id", entityId)
@@ -274,16 +455,30 @@ object HaClient {
         mediaType: String = "playlist",
         shuffle: Boolean = false,
         radioMode: Boolean = false,
-    ): Boolean {
-        if (speakerEntityId.isBlank()) return false
+    ): Boolean = playOnHaSpeakerDetailed(
+        config, speakerEntityId, isMusicAssistant, mediaUri, mediaType, shuffle, radioMode
+    ).ok
+
+    fun playOnHaSpeakerDetailed(
+        config: HaConfig,
+        speakerEntityId: String,
+        isMusicAssistant: Boolean,
+        mediaUri: String,
+        mediaType: String = "playlist",
+        shuffle: Boolean = false,
+        radioMode: Boolean = false,
+    ): HaServiceResult {
+        if (speakerEntityId.isBlank()) return HaServiceResult(-1, "No speaker selected")
         val trimmed = mediaUri.trim()
-        if (trimmed.isEmpty()) return false
+        if (trimmed.isEmpty()) return HaServiceResult(-1, "No media selected")
         val norm = ClockMath.normalizeSpotifyUri(trimmed)
         // Prefer Music Assistant service when playing on a Music Assistant speaker/group
         if (isMusicAssistant) {
-            if (MusicAssistantClient.playMedia(config, speakerEntityId, norm, mediaType, shuffle, radioMode)) {
-                return true
-            }
+            val maRes = MusicAssistantClient.playMediaDetailed(config, speakerEntityId, norm, mediaType, shuffle, radioMode)
+            if (maRes.ok) return maRes
+            // If MA itself explicitly rejected the item (HTTP 500 e.g. "There is nothing to play here" / provider auth expired),
+            // do not repeat the exact same failing call via media_player.play_media on the same MA entity.
+            if (maRes.code == 500) return maRes
         }
         // Standard Home Assistant media_player.play_media fallback (Sonos, Cast, etc.)
         val body = JSONObject().apply {
@@ -291,7 +486,7 @@ object HaClient {
             put("media_content_id", norm)
             put("media_content_type", mediaType.ifBlank { "music" })
         }
-        return callService(config, "media_player", "play_media", body)
+        return callServiceDetailed(config, "media_player", "play_media", body)
     }
 
     fun stopHaSpeaker(config: HaConfig, speakerEntityId: String): Boolean {
@@ -335,6 +530,7 @@ object HaClient {
         val stateArr = JSONArray(statesJson)
         val friendlyById = HashMap<String, String>()
         val stateById = HashMap<String, String>()
+        val lightAttrsById = HashMap<String, JSONObject?>()
         val allLightIds = mutableListOf<String>()
         val mediaPlayers = mutableListOf<JSONObject>()
         val routines = mutableListOf<HaRoutineTarget>()
@@ -356,7 +552,10 @@ object HaClient {
             stateById[eid] = st
 
             when {
-                eid.startsWith("light.") && !isIndicatorLight(eid) -> allLightIds += eid
+                eid.startsWith("light.") && !isIndicatorLight(eid) -> {
+                    allLightIds += eid
+                    lightAttrsById[eid] = attrs
+                }
                 eid.startsWith("media_player.") -> mediaPlayers += obj
                 eid.startsWith("tts.") -> ttsList += HaRoutineTarget(eid, name, "tts")
                 eid.startsWith("assist_satellite.") -> satellites += HaRoutineTarget(eid, name, "assist_satellite")
@@ -423,7 +622,10 @@ object HaClient {
                         if (lightIds.isNotEmpty()) {
                             val areaLights = lightIds.map { lid ->
                                 assignedLights += lid
-                                HaLight(lid, friendlyById[lid] ?: lid, areaId, areaName)
+                                applyLightCapabilities(
+                                    HaLight(lid, friendlyById[lid] ?: lid, areaId, areaName),
+                                    lightAttrsById[lid],
+                                )
                             }.sortedBy { it.name.lowercase() }
                             areas += HaArea(areaId, areaName, areaLights)
                         }
@@ -434,7 +636,12 @@ object HaClient {
 
         val ungroupedLights = allLightIds
             .filter { it !in assignedLights }
-            .map { HaLight(it, friendlyById[it] ?: it) }
+            .map { lid ->
+                applyLightCapabilities(
+                    HaLight(lid, friendlyById[lid] ?: lid),
+                    lightAttrsById[lid],
+                )
+            }
             .sortedBy { it.name.lowercase() }
 
         // 100% generic speaker & speaker-group detection (works with HA groups, Sonos, Cast, Music Assistant, HEOS, etc.)

@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +69,21 @@ fun AlarmEditorDialog(
     var showNfcScanDialog by remember { mutableStateOf(false) }
     var showButtonOverridePicker by remember { mutableStateOf(false) }
     var previewPlaying by remember { mutableStateOf(false) }
+    var previewStatus by remember { mutableStateOf("") }
+    var maDraft by remember {
+        mutableStateOf(
+            if (initial.soundSource == SoundSource.MUSIC_ASSISTANT && initial.spotifyUri.isNotBlank()) {
+                Triple(initial.spotifyTitle, initial.spotifyUri, initial.spotifyMediaType)
+            } else null
+        )
+    }
+    var spDraft by remember {
+        mutableStateOf(
+            if (initial.soundSource == SoundSource.SPOTIFY && ClockMath.isSpotifyUri(initial.spotifyUri)) {
+                Triple(initial.spotifyTitle, ClockMath.toSpotifyAppUri(initial.spotifyUri), initial.spotifyMediaType)
+            } else null
+        )
+    }
 
     DisposableEffect(Unit) {
         onDispose { AlarmPreviewPlayer.stop(ctx) }
@@ -208,7 +225,45 @@ fun AlarmEditorDialog(
                             SegmentOption(SoundSource.SPOTIFY, "Spotify"),
                         ),
                         selected = alarm.soundSource,
-                        onSelect = { alarm = alarm.copy(soundSource = it) },
+                        onSelect = { next ->
+                            if (next == alarm.soundSource) return@HaSegmentedRow
+                            previewStatus = ""
+                            if (alarm.soundSource == SoundSource.MUSIC_ASSISTANT && alarm.spotifyUri.isNotBlank()) {
+                                maDraft = Triple(alarm.spotifyTitle, alarm.spotifyUri, alarm.spotifyMediaType)
+                            } else if (alarm.soundSource == SoundSource.SPOTIFY && ClockMath.isSpotifyUri(alarm.spotifyUri)) {
+                                spDraft = Triple(alarm.spotifyTitle, ClockMath.toSpotifyAppUri(alarm.spotifyUri), alarm.spotifyMediaType)
+                            }
+                            alarm = when (next) {
+                                SoundSource.SPOTIFY -> {
+                                    val converted = ClockMath.toSpotifyAppUri(alarm.spotifyUri)
+                                    val draft = spDraft
+                                    when {
+                                        draft != null -> alarm.copy(
+                                            soundSource = next,
+                                            spotifyTitle = draft.first,
+                                            spotifyUri = draft.second,
+                                            spotifyMediaType = draft.third,
+                                        )
+                                        converted.isNotBlank() -> alarm.copy(soundSource = next, spotifyUri = converted)
+                                        else -> alarm.copy(soundSource = next, spotifyTitle = "", spotifyUri = "", spotifyMediaType = "playlist")
+                                    }
+                                }
+                                SoundSource.MUSIC_ASSISTANT -> {
+                                    val draft = maDraft
+                                    if (draft != null) {
+                                        alarm.copy(
+                                            soundSource = next,
+                                            spotifyTitle = draft.first,
+                                            spotifyUri = draft.second,
+                                            spotifyMediaType = draft.third,
+                                        )
+                                    } else {
+                                        alarm.copy(soundSource = next)
+                                    }
+                                }
+                                SoundSource.SYSTEM_ALARM -> alarm.copy(soundSource = next)
+                            }
+                        },
                     )
                     Spacer(Modifier.height(10.dp))
 
@@ -281,9 +336,12 @@ fun AlarmEditorDialog(
                             if (previewPlaying) {
                                 AlarmPreviewPlayer.stop(ctx)
                                 previewPlaying = false
+                                previewStatus = ""
                             } else {
-                                AlarmPreviewPlayer.start(ctx, alarm) { playing, _ ->
+                                previewStatus = ""
+                                AlarmPreviewPlayer.start(ctx, alarm) { playing, status ->
                                     previewPlaying = playing
+                                    if (status.isNotBlank()) previewStatus = status
                                 }
                             }
                         },
@@ -300,6 +358,20 @@ fun AlarmEditorDialog(
                         Text(
                             if (previewPlaying) tr("Stop preview", "Stop test")
                             else tr("Test sound (5s)", "Test geluid (5s)")
+                        )
+                    }
+                    if (previewStatus.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = previewStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (previewStatus.startsWith("MA/HA:") || previewStatus.startsWith("Fallback") || previewStatus.contains("offline", ignoreCase = true)) {
+                                SunriseAmber
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -322,12 +394,12 @@ fun AlarmEditorDialog(
                     )
                     if (caps.hasLights && alarm.wakeUpLightEnabled) {
                         Spacer(Modifier.height(6.dp))
-                        val resolved = state.haCache.resolveLights(alarm.wakeUpAreaIds, alarm.wakeUpLightEntityIds)
+                        val resolvedLights = state.haCache.resolveLightObjects(alarm.wakeUpAreaIds, alarm.wakeUpLightEntityIds)
                         val areaNames = state.haCache.areas.filter { it.areaId in alarm.wakeUpAreaIds }.map { it.name }
                         val lightSummary = when {
-                            resolved.isEmpty() -> tr("None selected", "Geen gekozen")
-                            areaNames.isNotEmpty() -> "${areaNames.joinToString(", ")} (${trCount(resolved.size, "light", "lights", "lamp", "lampen")})"
-                            else -> trCount(resolved.size, "light", "lights", "lamp", "lampen")
+                            resolvedLights.isEmpty() -> tr("None selected", "Geen gekozen")
+                            areaNames.isNotEmpty() -> "${areaNames.joinToString(", ")} (${trCount(resolvedLights.size, "light", "lights", "lamp", "lampen")})"
+                            else -> trCount(resolvedLights.size, "light", "lights", "lamp", "lampen")
                         }
                         HaListTile(
                             icon = HaIcons.Lightbulb,
@@ -357,12 +429,94 @@ fun AlarmEditorDialog(
                             label = tr("Brightness", "Helderheid"),
                             onValueChange = { alarm = alarm.copy(wakeUpTargetBrightnessPct = it) },
                         )
-                        Spacer(Modifier.height(6.dp))
-                        HaSwitchRow(
-                            title = tr("Warm to daylight", "Warm naar daglicht"),
-                            checked = alarm.wakeUpWarmToCool,
-                            onCheckedChange = { alarm = alarm.copy(wakeUpWarmToCool = it) },
-                        )
+
+                        val hasColorLights = resolvedLights.any { it.supportsColor }
+                        val ctOnlyLights = resolvedLights.filter { !it.supportsColor && it.supportsColorTemp }
+                        val hasUnsyncedLights = resolvedLights.any { !it.capabilitiesSynced }
+                        val showColorTempControls = resolvedLights.isEmpty() || ctOnlyLights.isNotEmpty() || hasUnsyncedLights
+
+                        if (hasColorLights) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                tr("Color lights: sunrise progression", "Kleurlampen: zonsopgang-verloop"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            ClockMath.SUNRISE_RGB_STOPS.map { (r, g, b) -> Color(r, g, b) }
+                                        )
+                                    ),
+                            )
+                        }
+
+                        if (showColorTempControls) {
+                            Spacer(Modifier.height(10.dp))
+                            HaSwitchRow(
+                                title = tr("Change color temperature", "Kleurtemperatuur wijzigen"),
+                                checked = alarm.wakeUpWarmToCool,
+                                onCheckedChange = { alarm = alarm.copy(wakeUpWarmToCool = it) },
+                            )
+                            if (alarm.wakeUpWarmToCool) {
+                                Spacer(Modifier.height(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    kelvinPreviewColor(alarm.wakeUpStartKelvin),
+                                                    kelvinPreviewColor((alarm.wakeUpStartKelvin + alarm.wakeUpEndKelvin) / 2),
+                                                    kelvinPreviewColor(alarm.wakeUpEndKelvin),
+                                                )
+                                            )
+                                        ),
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                HaTileSlider(
+                                    value = alarm.wakeUpStartKelvin,
+                                    min = 1800,
+                                    max = 6500,
+                                    step = 100,
+                                    suffix = " K",
+                                    accent = kelvinPreviewColor(alarm.wakeUpStartKelvin),
+                                    label = tr("Start warmth (warm)", "Startwarmte (warm)"),
+                                    onValueChange = { alarm = alarm.copy(wakeUpStartKelvin = it) },
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                HaTileSlider(
+                                    value = alarm.wakeUpEndKelvin,
+                                    min = 1800,
+                                    max = 6500,
+                                    step = 100,
+                                    suffix = " K",
+                                    accent = kelvinPreviewColor(alarm.wakeUpEndKelvin),
+                                    label = tr("End warmth (cooler)", "Eindwarmte (minder warm)"),
+                                    onValueChange = { alarm = alarm.copy(wakeUpEndKelvin = it) },
+                                )
+                                if (ctOnlyLights.isNotEmpty()) {
+                                    val minSupported = ctOnlyLights.minOf { it.minColorTempKelvin }
+                                    val maxSupported = ctOnlyLights.maxOf { it.maxColorTempKelvin }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        tr(
+                                            "Selected white lights support $minSupported–$maxSupported K",
+                                            "Gekozen lampen ondersteunen $minSupported–$maxSupported K",
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -514,7 +668,9 @@ fun AlarmEditorDialog(
             currentUri = alarm.spotifyUri,
             currentTitle = alarm.spotifyTitle,
             onSelect = { title, uri, type ->
-                alarm = alarm.copy(soundSource = SoundSource.SPOTIFY, spotifyTitle = title, spotifyUri = uri, spotifyMediaType = type)
+                val canonical = ClockMath.toSpotifyAppUri(uri).ifBlank { uri }
+                spDraft = Triple(title, canonical, type)
+                alarm = alarm.copy(soundSource = SoundSource.SPOTIFY, spotifyTitle = title, spotifyUri = canonical, spotifyMediaType = type)
                 showSpotifyPicker = false
             },
             onDismiss = { showSpotifyPicker = false },
@@ -527,6 +683,7 @@ fun AlarmEditorDialog(
             currentUri = alarm.spotifyUri,
             currentTitle = alarm.spotifyTitle,
             onSelect = { title, uri, type ->
+                maDraft = Triple(title, uri, type)
                 alarm = alarm.copy(soundSource = SoundSource.MUSIC_ASSISTANT, spotifyTitle = title, spotifyUri = uri, spotifyMediaType = type)
                 showMaPicker = false
             },
@@ -1079,7 +1236,12 @@ fun RoomLightPickerDialog(
                                     modifier = Modifier.fillMaxWidth().padding(start = 28.dp).clickable { toggleLight() },
                                 ) {
                                     Checkbox(checked = lChecked, onCheckedChange = { toggleLight() })
-                                    Text(light.name, style = MaterialTheme.typography.bodyMedium)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(light.name, style = MaterialTheme.typography.bodyMedium)
+                                        lightCapabilitySubtitle(light)?.let { sub ->
+                                            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1101,7 +1263,12 @@ fun RoomLightPickerDialog(
                                 },
                             ) {
                                 Checkbox(checked = ck, onCheckedChange = { if (it) lightsSet.add(light.entityId) else lightsSet.remove(light.entityId) })
-                                Text(light.name, style = MaterialTheme.typography.bodyMedium)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(light.name, style = MaterialTheme.typography.bodyMedium)
+                                    lightCapabilitySubtitle(light)?.let { sub ->
+                                        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
                     }
@@ -1462,4 +1629,36 @@ private fun NfcTagScanDialog(
             }
         },
     )
+}
+
+private fun kelvinPreviewColor(kelvin: Int): Color {
+    val t = ((kelvin.coerceIn(1800, 6500) - 1800f) / (6500f - 1800f)).coerceIn(0f, 1f)
+    // Warm candlelight amber (#FF8C2E) -> soft warm white (#FFD699) -> crisp daylight (#B8DCFF)
+    return if (t < 0.5f) {
+        val f = t / 0.5f
+        Color(
+            red = 1.0f,
+            green = 0.55f + (0.84f - 0.55f) * f,
+            blue = 0.18f + (0.60f - 0.18f) * f,
+        )
+    } else {
+        val f = (t - 0.5f) / 0.5f
+        Color(
+            red = 1.0f + (0.68f - 1.0f) * f,
+            green = 0.84f + (0.86f - 0.84f) * f,
+            blue = 0.60f + (1.0f - 0.60f) * f,
+        )
+    }
+}
+
+private fun lightCapabilitySubtitle(light: HaLight): String? {
+    if (!light.capabilitiesSynced) return null
+    return when {
+        light.supportsColor -> tr("Color (sunrise RGB)", "Kleur (zonsopgang RGB)")
+        light.supportsColorTemp -> tr(
+            "Tunable white (${light.minColorTempKelvin}–${light.maxColorTempKelvin} K)",
+            "Warm–koel wit (${light.minColorTempKelvin}–${light.maxColorTempKelvin} K)",
+        )
+        else -> tr("Dimmable", "Dimbaar")
+    }
 }

@@ -51,10 +51,17 @@ class AlarmRingingActivity : ComponentActivity() {
     private var requiredNfcTagId: String = ""
     private var nfcAdapter: NfcAdapter? = null
     private var nfcFeedback by mutableStateOf("")
+    private var speakerLabelState by mutableStateOf("")
 
     private val closeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            finish()
+            when (intent?.action) {
+                AlarmService.ACTION_SPEAKER_LABEL_UPDATED -> {
+                    val next = intent.getStringExtra(AlarmService.EXTRA_SPEAKER_LABEL).orEmpty()
+                    if (next.isNotBlank()) speakerLabelState = next
+                }
+                else -> finish()
+            }
         }
     }
 
@@ -70,14 +77,17 @@ class AlarmRingingActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         alarmId = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_ID) ?: ""
-        val speakerLabel = intent.getStringExtra(AlarmService.EXTRA_SPEAKER_LABEL) ?: ""
+        speakerLabelState = intent.getStringExtra(AlarmService.EXTRA_SPEAKER_LABEL) ?: ""
         val store = ClockStore.get(this)
         val alarm = store.findAlarm(alarmId)
         val settings = store.current.settings
         requiredNfcTagId = alarm?.requireNfcTagId?.trim().orEmpty()
         nfcAdapter = runCatching { NfcAdapter.getDefaultAdapter(this) }.getOrNull()
 
-        val filter = IntentFilter(AlarmService.ACTION_RINGING_CLOSED)
+        val filter = IntentFilter().apply {
+            addAction(AlarmService.ACTION_RINGING_CLOSED)
+            addAction(AlarmService.ACTION_SPEAKER_LABEL_UPDATED)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(closeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -137,7 +147,7 @@ class AlarmRingingActivity : ComponentActivity() {
                         Spacer(Modifier.height(8.dp))
                         Text(timeText, fontSize = 84.sp, fontWeight = FontWeight.Light, color = Color.White)
                         Text(dateText, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.72f))
-                        if (speakerLabel.isNotBlank()) {
+                        if (speakerLabelState.isNotBlank()) {
                             Spacer(Modifier.height(14.dp))
                             Surface(
                                 color = HaBlue.copy(alpha = 0.18f),
@@ -149,7 +159,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                 ) {
                                     Icon(HaIcons.Speaker, contentDescription = null, tint = HaBlue, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(text = speakerLabel, color = Color.White)
+                                    Text(text = speakerLabelState, color = Color.White)
                                 }
                             }
                         }

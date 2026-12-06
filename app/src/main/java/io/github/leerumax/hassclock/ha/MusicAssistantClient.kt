@@ -69,8 +69,19 @@ object MusicAssistantClient {
         mediaType: String = "",
         shuffle: Boolean = false,
         radioMode: Boolean = false,
-    ): Boolean {
-        if (!config.isConfigured || speakerEntityId.isBlank() || mediaUri.isBlank()) return false
+    ): Boolean = playMediaDetailed(config, speakerEntityId, mediaUri, mediaType, shuffle, radioMode).ok
+
+    fun playMediaDetailed(
+        config: HaConfig,
+        speakerEntityId: String,
+        mediaUri: String,
+        mediaType: String = "",
+        shuffle: Boolean = false,
+        radioMode: Boolean = false,
+    ): HaServiceResult {
+        if (!config.isConfigured || speakerEntityId.isBlank() || mediaUri.isBlank()) {
+            return HaServiceResult(-1, "Music Assistant not configured")
+        }
         val maId = ClockMath.toMusicAssistantMediaId(mediaUri)
         val resolvedType = ClockMath.inferMusicAssistantMediaType(maId, mediaType.ifBlank { "playlist" })
 
@@ -83,15 +94,15 @@ object MusicAssistantClient {
             if (radioMode && resolvedType != "radio") put("radio_mode", true)
         }
 
-        val code = HaClient.callServiceCode(config, "music_assistant", "play_media", body)
-        if (code in 200..299) return true
+        val res = HaClient.callServiceDetailed(config, "music_assistant", "play_media", body)
+        if (res.ok) return res
 
         // Fallback for older Music Assistant versions that don't accept shuffle / radio_mode fields on play_media
-        if (code == 400 && (body.has("shuffle") || body.has("radio_mode"))) {
+        if (res.code == 400 && (body.has("shuffle") || body.has("radio_mode"))) {
             body.remove("shuffle")
             body.remove("radio_mode")
-            val retryCode = HaClient.callServiceCode(config, "music_assistant", "play_media", body)
-            if (retryCode in 200..299) {
+            val retryRes = HaClient.callServiceDetailed(config, "music_assistant", "play_media", body)
+            if (retryRes.ok) {
                 if (shuffle && resolvedType != "radio") {
                     HaClient.callService(
                         config,
@@ -100,10 +111,11 @@ object MusicAssistantClient {
                         JSONObject().put("entity_id", speakerEntityId).put("shuffle", true),
                     )
                 }
-                return true
+                return retryRes
             }
+            return retryRes
         }
-        return false
+        return res
     }
 
     // --- Pure unit-tested parsers ---

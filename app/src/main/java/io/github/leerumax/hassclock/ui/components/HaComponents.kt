@@ -262,6 +262,8 @@ fun HaTileSlider(
     accent: Color,
     label: String,
     enabled: Boolean = true,
+    suffix: String = "%",
+    step: Int = 1,
     onValueChange: (Int) -> Unit,
 ) {
     var widthPx by remember { mutableIntStateOf(1) }
@@ -269,8 +271,9 @@ fun HaTileSlider(
 
     fun updateFromX(x: Float) {
         val f = (x / widthPx.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-        val next = (min + (max - min) * f).roundToInt().coerceIn(min, max)
-        onValueChange(next)
+        val raw = min + (max - min) * f
+        val snapped = if (step > 1) ((raw / step).roundToInt() * step) else raw.roundToInt()
+        onValueChange(snapped.coerceIn(min, max))
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -279,7 +282,7 @@ fun HaTileSlider(
             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
         ) {
             Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Text("$value%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("$value$suffix", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box(
             modifier = Modifier

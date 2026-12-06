@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import io.github.leerumax.hassclock.data.ClockStore
@@ -16,11 +17,13 @@ import io.github.leerumax.hassclock.model.ClockMath
 import io.github.leerumax.hassclock.model.SoundSource
 import io.github.leerumax.hassclock.model.SpeakerType
 import io.github.leerumax.hassclock.spotify.SpotifyClient
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
  * Plays a 5-second live preview of an alarm's chosen sound, volume, and speaker right from the Alarm Editor.
- * Automatically stops after 5 seconds (or immediately when cancelled / dialog closed).
+ * Automatically stops after 5 seconds (or immediately when cancelled / dialog closed), and reports diagnostic
+ * status if Home Assistant, Music Assistant, or Spotify Connect rejects playback.
  */
 object AlarmPreviewPlayer {
 
@@ -42,12 +45,19 @@ object AlarmPreviewPlayer {
         val store = ClockStore.get(appCtx)
         val haCfg = store.current.haConfig
         val spCfg = store.current.spotifyConfig
+        val nl = Locale.getDefault().language == "nl"
+
+        var lastStatus = ""
+        fun emitStatus(msg: String) {
+            lastStatus = msg
+            handler.post { onStateChanged(true, msg) }
+        }
 
         onStateChanged(true, "")
 
         val stopTask = Runnable {
             stop(appCtx)
-            onStateChanged(false, "")
+            onStateChanged(false, lastStatus)
         }
         autoStopRunnable = stopTask
         handler.postDelayed(stopTask, durationMs)
@@ -55,58 +65,183 @@ object AlarmPreviewPlayer {
         when (alarm.speakerType) {
             SpeakerType.HA_SPEAKER -> {
                 io.execute {
-                    val entity = alarm.haSpeakerEntityId
+                    val haCache = store.current.haCache
+                    val cachedSpk = haCache.speakers.firstOrNull { it.entityId == alarm.haSpeakerEntityId }
+                    val resolvedIsMa = alarm.haSpeakerIsMusicAssistant || (cachedSpk?.isMusicAssistant == true)
+                    val entity = if (alarm.soundSource == SoundSource.MUSIC_ASSISTANT && !resolvedIsMa && cachedSpk != null) {
+                        haCache.speakers.firstOrNull {
+                            it.isMusicAssistant && it.state != "unavailable" && (
+                                (cachedSpk.areaName.isNotBlank() && it.areaName.equals(cachedSpk.areaName, ignoreCase = true)) ||
+                                    it.name.equals(cachedSpk.name, ignoreCase = true)
+                                )
+                        }?.entityId ?: alarm.haSpeakerEntityId
+                    } else {
+                        alarm.haSpeakerEntityId
+                    }
+                    val useMa = resolvedIsMa || haCache.speakers.any { it.entityId == entity && it.isMusicAssistant }
                     val uri = alarm.spotifyUri.trim()
+
                     if (entity.isBlank() || uri.isBlank() || !haCfg.isConfigured) {
+                        emitStatus(if (nl) "Fallback: speaker/media ontbreekt" else "Fallback: speaker or media missing")
                         handler.post { playLocalPhoneTone(appCtx, alarm) }
                         return@execute
                     }
+
+                    var spUri = ClockMath.toSpotifyAppUri(uri)
+                    if (alarm.soundSource == SoundSource.SPOTIFY && spCfg.isConnected) {
+                        if (spUri.isBlank() && alarm.spotifyTitle.isNotBlank()) {
+                            spUri = SpotifyClient.resolveUriByTitle(
+                                spCfg, alarm.spotifyTitle, alarm.spotifyMediaType, haCache.cachedPlaylists
+                            ) { u -> store.updateSpotifyConfig { u } }.orEmpty()
+                        }
+                        if (spUri.isNotBlank()) {
+                            val spRes = SpotifyClient.playOnConnectDeviceDetailed(
+                                spCfg, "", alarm.haSpeakerName, spUri, alarm.volumePercent, alarm.spotifyShuffle
+                            ) { u -> store.updateSpotifyConfig { u } }
+                            if (spRes.ok) {
+                                activeSpotifyDev = spRes.deviceId.orEmpty()
+                                emitStatus("Spotify Connect: ${alarm.haSpeakerName}")
+                                return@execute
+                            }
+                        }
+                    }
+
                     HaClient.setSpeakerVolume(haCfg, entity, alarm.volumePercent)
-                    val ok = HaClient.playOnHaSpeaker(
+                    val res = HaClient.playOnHaSpeakerDetailed(
                         config = haCfg,
                         speakerEntityId = entity,
-                        isMusicAssistant = alarm.haSpeakerIsMusicAssistant,
+                        isMusicAssistant = useMa,
                         mediaUri = uri,
                         mediaType = alarm.spotifyMediaType,
                         shuffle = alarm.spotifyShuffle,
                         radioMode = alarm.musicRadioMode,
                     )
-                    if (ok) {
+                    if (res.ok) {
                         activeHaSpeaker = entity
+                        emitStatus(alarm.haSpeakerName.ifBlank { entity })
                     } else {
+                        // Rescue via Spotify Connect if available on the same speaker
+                        if (spCfg.isConnected) {
+                            if (spUri.isBlank() && alarm.spotifyTitle.isNotBlank() && !alarm.spotifyMediaType.equals("radio", ignoreCase = true)) {
+                                spUri = SpotifyClient.resolveUriByTitle(
+                                    spCfg, alarm.spotifyTitle, alarm.spotifyMediaType, haCache.cachedPlaylists
+                                ) { u -> store.updateSpotifyConfig { u } }.orEmpty()
+                            }
+                            if (spUri.isNotBlank()) {
+                                val spRes = SpotifyClient.playOnConnectDeviceDetailed(
+                                    spCfg, "", alarm.haSpeakerName, spUri, alarm.volumePercent, alarm.spotifyShuffle
+                                ) { u -> store.updateSpotifyConfig { u } }
+                                if (spRes.ok) {
+                                    activeSpotifyDev = spRes.deviceId.orEmpty()
+                                    emitStatus("Spotify Connect: ${alarm.haSpeakerName}")
+                                    return@execute
+                                }
+                            }
+                        }
+                        val detail = res.errorMessage.ifBlank { "HTTP ${res.code}" }
+                        emitStatus("MA/HA: $detail")
                         handler.post { playLocalPhoneTone(appCtx, alarm) }
                     }
                 }
             }
             SpeakerType.SPOTIFY_CONNECT -> {
                 io.execute {
-                    val norm = ClockMath.normalizeSpotifyUri(alarm.spotifyUri)
-                    val dev = if (spCfg.isConnected && norm.startsWith("spotify:")) {
-                        SpotifyClient.playOnConnectDevice(
-                            spCfg, alarm.spotifyDeviceId, alarm.spotifyDeviceName, norm, alarm.volumePercent, alarm.spotifyShuffle,
+                    var spUri = ClockMath.toSpotifyAppUri(alarm.spotifyUri)
+                    if (spUri.isBlank() && spCfg.isConnected && alarm.spotifyTitle.isNotBlank()) {
+                        spUri = SpotifyClient.resolveUriByTitle(
+                            spCfg, alarm.spotifyTitle, alarm.spotifyMediaType, store.current.haCache.cachedPlaylists
+                        ) { u -> store.updateSpotifyConfig { u } }.orEmpty()
+                    }
+                    val res = if (spCfg.isConnected && spUri.isNotBlank()) {
+                        SpotifyClient.playOnConnectDeviceDetailed(
+                            spCfg, alarm.spotifyDeviceId, alarm.spotifyDeviceName, spUri, alarm.volumePercent, alarm.spotifyShuffle,
                         ) { u -> store.updateSpotifyConfig { u } }
                     } else null
-                    if (dev != null) {
-                        activeSpotifyDev = dev
+                    if (res != null && res.ok) {
+                        activeSpotifyDev = res.deviceId.orEmpty()
+                        emitStatus("Spotify: ${alarm.spotifyDeviceName}")
                     } else {
+                        emitStatus(res?.error?.ifBlank {
+                            if (nl) "Spotify niet gekoppeld" else "Spotify not connected"
+                        } ?: if (nl) "Spotify niet gekoppeld" else "Spotify not connected")
                         handler.post { playLocalPhoneTone(appCtx, alarm) }
                     }
                 }
             }
             SpeakerType.PHONE -> {
-                if (alarm.soundSource == SoundSource.MUSIC_ASSISTANT && alarm.spotifyUri.isNotBlank()) {
-                    io.execute {
-                        val streamUrl = PhoneAudioResolver.resolveDirectStreamUrl(alarm.spotifyUri, alarm.spotifyTitle, alarm.spotifyMediaType)
-                        handler.post {
-                            if (streamUrl != null) playUrlOnPhone(appCtx, streamUrl, alarm)
-                            else playLocalPhoneTone(appCtx, alarm)
+                when (alarm.soundSource) {
+                    SoundSource.MUSIC_ASSISTANT -> {
+                        if (alarm.spotifyUri.isNotBlank()) {
+                            io.execute {
+                                val spUri = ClockMath.toSpotifyAppUri(alarm.spotifyUri)
+                                if (spUri.isNotBlank() && spCfg.isConnected) {
+                                    if (tryPreviewOnPhoneSpotify(store, spUri, alarm, ::emitStatus)) return@execute
+                                }
+                                val streamUrl = PhoneAudioResolver.resolveDirectStreamUrl(alarm.spotifyUri, alarm.spotifyTitle, alarm.spotifyMediaType)
+                                if (streamUrl != null) {
+                                    emitStatus(alarm.spotifyTitle.ifBlank { "Radio" })
+                                    handler.post { playUrlOnPhone(appCtx, streamUrl, alarm) }
+                                    return@execute
+                                }
+                                if (spCfg.isConnected && alarm.spotifyTitle.isNotBlank()) {
+                                    val rescued = SpotifyClient.resolveUriByTitle(
+                                        spCfg, alarm.spotifyTitle, alarm.spotifyMediaType, store.current.haCache.cachedPlaylists
+                                    ) { u -> store.updateSpotifyConfig { u } }.orEmpty()
+                                    if (rescued.isNotBlank() && tryPreviewOnPhoneSpotify(store, rescued, alarm, ::emitStatus)) {
+                                        return@execute
+                                    }
+                                }
+                                emitStatus(if (nl) "Telefoon: stream niet beschikbaar" else "Phone: stream unavailable")
+                                handler.post { playLocalPhoneTone(appCtx, alarm) }
+                            }
+                        } else {
+                            playLocalPhoneTone(appCtx, alarm)
                         }
                     }
-                } else {
-                    playLocalPhoneTone(appCtx, alarm)
+                    SoundSource.SPOTIFY -> {
+                        io.execute {
+                            var spUri = ClockMath.toSpotifyAppUri(alarm.spotifyUri)
+                            if (spUri.isBlank() && spCfg.isConnected && alarm.spotifyTitle.isNotBlank()) {
+                                spUri = SpotifyClient.resolveUriByTitle(
+                                    spCfg, alarm.spotifyTitle, alarm.spotifyMediaType, store.current.haCache.cachedPlaylists
+                                ) { u -> store.updateSpotifyConfig { u } }.orEmpty()
+                            }
+                            if (spUri.isNotBlank() && spCfg.isConnected && tryPreviewOnPhoneSpotify(store, spUri, alarm, ::emitStatus)) {
+                                return@execute
+                            }
+                            emitStatus(
+                                if (nl) "Open Spotify op telefoon of kies een actief apparaat"
+                                else "Open Spotify on phone or select an active device"
+                            )
+                            handler.post { playLocalPhoneTone(appCtx, alarm) }
+                        }
+                    }
+                    SoundSource.SYSTEM_ALARM -> playLocalPhoneTone(appCtx, alarm)
                 }
             }
         }
+    }
+
+    private fun tryPreviewOnPhoneSpotify(
+        store: ClockStore,
+        spUri: String,
+        alarm: Alarm,
+        emitStatus: (String) -> Unit,
+    ): Boolean {
+        val spCfg = store.current.spotifyConfig
+        val devs = SpotifyClient.getDevices(spCfg) { u -> store.updateSpotifyConfig { u } }
+        val phoneDev = SpotifyClient.findPhoneConnectDevice(devs)
+            ?: SpotifyClient.matchConnectDevice(devs, "", Build.MODEL)
+            ?: return false
+        val res = SpotifyClient.playOnConnectDeviceDetailed(
+            store.current.spotifyConfig, phoneDev.id, phoneDev.name, spUri, alarm.volumePercent, alarm.spotifyShuffle
+        ) { u -> store.updateSpotifyConfig { u } }
+        if (res.ok) {
+            activeSpotifyDev = res.deviceId.orEmpty()
+            emitStatus("Spotify: ${phoneDev.name}")
+            return true
+        }
+        return false
     }
 
     fun stop(context: Context) {

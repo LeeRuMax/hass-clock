@@ -2,6 +2,17 @@
 
 All notable changes to HassClock are documented here.
 
+## v0.5.1
+
+- **Capability-aware Wake-up Lights:** Home Assistant sync now detects each light's `supported_color_modes` and Kelvin range (`min_color_temp_kelvin` / `max_color_temp_kelvin`, with legacy mired fallback) so mixed rooms with color bulbs, tunable white bulbs, and plain dimmers each receive the right command.
+- **Color lights sunrise progression:** Color-capable lights (`rgb`, `rgbw`, `rgbww`, `hs`, `xy`) follow a smooth 5-stop sunrise color curve from deep red to warm amber (`#ff0000` → `#ff4d00` → `#ff6700` → `#ff8100` → `#ffa700`) alongside the gamma brightness ramp.
+- **Configurable white color temperature range:** Tunable white lights (`color_temp`) now let you toggle color-temperature ramping on/off and pick custom start warmth (warm) and end warmth (cooler) in Kelvin (`1800–6500 K`), automatically clamped to each bulb's supported Kelvin limits.
+- **More reliable Music Assistant & Spotify playback:**
+  - Canonical Spotify URI normalization now also handles Music Assistant `spotify://` / `spotify--*://` URIs across phone, Spotify Connect, and bedtime playback.
+  - Direct Spotify alarms on Home Assistant speakers try Spotify Connect first (with bidirectional speaker-name matching, idle-device transfer retry, and post-play volume/shuffle), and Music Assistant library playlists can automatically rescue via signed-in Spotify if Music Assistant rejects playback.
+  - Improved Spotify playback on the phone (direct Smartphone Connect trigger when available, clean URI launch without deprecated `:play`, multi-step Connect polling, live speaker badge updates on the ringing screen, and `MEDIA_PLAY_FROM_SEARCH` fallback when not signed into Spotify API).
+  - Separate draft state when switching between `Music (MA)` and `Spotify` in the alarm editor, plus live diagnostic feedback under **Test sound (5s)** and no duplicate Home Assistant retries on HTTP 500 errors.
+
 ## v0.5.0
 
 - External Home Assistant URL support (auto-discovered from `/api/config`), with direct phone radio streaming (`STREAM_ALARM`) and Spotify phone fallback when away from home.

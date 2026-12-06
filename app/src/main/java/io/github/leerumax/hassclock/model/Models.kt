@@ -107,6 +107,8 @@ data class Alarm(
     val wakeUpDurationMinutes: Int = 15,
     val wakeUpTargetBrightnessPct: Int = 100,
     val wakeUpWarmToCool: Boolean = true,
+    val wakeUpStartKelvin: Int = 2200,
+    val wakeUpEndKelvin: Int = 4000,
     val wakeUpAreaIds: List<String> = emptyList(),
     val wakeUpLightEntityIds: List<String> = emptyList(),
     val wakeUpOnlyOnLocalHa: Boolean = true,
@@ -165,6 +167,8 @@ data class Alarm(
         put("wakeUpDurationMinutes", wakeUpDurationMinutes)
         put("wakeUpTargetBrightnessPct", wakeUpTargetBrightnessPct)
         put("wakeUpWarmToCool", wakeUpWarmToCool)
+        put("wakeUpStartKelvin", wakeUpStartKelvin)
+        put("wakeUpEndKelvin", wakeUpEndKelvin)
         put("wakeUpAreaIds", JSONArray(wakeUpAreaIds))
         put("wakeUpLightEntityIds", JSONArray(wakeUpLightEntityIds))
         put("wakeUpOnlyOnLocalHa", wakeUpOnlyOnLocalHa)
@@ -219,6 +223,8 @@ data class Alarm(
                 wakeUpDurationMinutes = o.optInt("wakeUpDurationMinutes", 15).coerceIn(1, 60),
                 wakeUpTargetBrightnessPct = o.optInt("wakeUpTargetBrightnessPct", 100).coerceIn(5, 100),
                 wakeUpWarmToCool = o.optBoolean("wakeUpWarmToCool", true),
+                wakeUpStartKelvin = o.optInt("wakeUpStartKelvin", 2200).coerceIn(1800, 6500),
+                wakeUpEndKelvin = o.optInt("wakeUpEndKelvin", 4000).coerceIn(1800, 6500),
                 wakeUpAreaIds = o.optJSONArray("wakeUpAreaIds").toStringList(),
                 wakeUpLightEntityIds = o.optJSONArray("wakeUpLightEntityIds").toStringList(),
                 wakeUpOnlyOnLocalHa = o.optBoolean("wakeUpOnlyOnLocalHa", true),
@@ -520,13 +526,34 @@ data class HaLight(
     val name: String,
     val areaId: String = "",
     val areaName: String = "",
+    val supportsColor: Boolean = false,
+    val supportsColorTemp: Boolean = false,
+    val minColorTempKelvin: Int = 2000,
+    val maxColorTempKelvin: Int = 6500,
+    val capabilitiesSynced: Boolean = false,
 ) {
     fun toJson() = JSONObject().apply {
-        put("entityId", entityId); put("name", name); put("areaId", areaId); put("areaName", areaName)
+        put("entityId", entityId)
+        put("name", name)
+        put("areaId", areaId)
+        put("areaName", areaName)
+        put("supportsColor", supportsColor)
+        put("supportsColorTemp", supportsColorTemp)
+        put("minColorTempKelvin", minColorTempKelvin)
+        put("maxColorTempKelvin", maxColorTempKelvin)
+        put("capabilitiesSynced", capabilitiesSynced)
     }
     companion object {
         fun fromJson(o: JSONObject) = HaLight(
-            o.optString("entityId"), o.optString("name"), o.optString("areaId"), o.optString("areaName")
+            entityId = o.optString("entityId"),
+            name = o.optString("name"),
+            areaId = o.optString("areaId"),
+            areaName = o.optString("areaName"),
+            supportsColor = o.optBoolean("supportsColor", false),
+            supportsColorTemp = o.optBoolean("supportsColorTemp", false),
+            minColorTempKelvin = o.optInt("minColorTempKelvin", 2000).coerceIn(1000, 10000),
+            maxColorTempKelvin = o.optInt("maxColorTempKelvin", 6500).coerceIn(1000, 10000),
+            capabilitiesSynced = o.optBoolean("capabilitiesSynced", false),
         )
     }
 }
@@ -626,16 +653,22 @@ data class HaCache(
 ) {
     fun allLights(): List<HaLight> = areas.flatMap { it.lights } + ungroupedLights
 
-    fun resolveLights(areaIds: List<String>, lightEntityIds: List<String>): List<String> {
-        val out = linkedSetOf<String>()
-        out.addAll(lightEntityIds.filter { it.startsWith("light.") })
+    fun resolveLights(areaIds: List<String>, lightEntityIds: List<String>): List<String> =
+        resolveLightObjects(areaIds, lightEntityIds).map { it.entityId }
+
+    fun resolveLightObjects(areaIds: List<String>, lightEntityIds: List<String>): List<HaLight> {
+        val byId = allLights().associateBy { it.entityId }
+        val out = LinkedHashMap<String, HaLight>()
+        lightEntityIds.filter { it.startsWith("light.") }.forEach { eid ->
+            out[eid] = byId[eid] ?: HaLight(eid, eid)
+        }
         if (areaIds.isNotEmpty()) {
             val set = areaIds.toSet()
             areas.filter { it.areaId in set }.forEach { area ->
-                area.lights.forEach { out.add(it.entityId) }
+                area.lights.forEach { light -> out[light.entityId] = light }
             }
         }
-        return out.toList()
+        return out.values.toList()
     }
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -794,26 +827,83 @@ object ClockMath {
         return (minPct + (tgt - minPct) * curved).roundToInt().coerceIn(minPct, tgt)
     }
 
-    fun sunriseKelvin(progress: Float, startK: Int = 2200, endK: Int = 3600): Int {
+    fun sunriseKelvin(progress: Float, startK: Int = 2200, endK: Int = 4000): Int {
         val p = progress.coerceIn(0f, 1f)
         return (startK + (endK - startK) * p).roundToInt()
+    }
+
+    fun clampKelvin(kelvin: Int, minK: Int, maxK: Int): Int {
+        val lo = minOf(minK, maxK).coerceAtLeast(1000)
+        val hi = maxOf(minK, maxK).coerceAtMost(10000)
+        return kelvin.coerceIn(lo, hi)
+    }
+
+    /**
+     * Fixed 5-stop sunrise RGB color progression for color-capable lights:
+     *   0% -> #ff0000 (255, 0, 0)
+     *  25% -> #ff4d00 (255, 77, 0)
+     *  50% -> #ff6700 (255, 103, 0)
+     *  75% -> #ff8100 (255, 129, 0)
+     * 100% -> #ffa700 (255, 167, 0)
+     */
+    val SUNRISE_RGB_STOPS: List<Triple<Int, Int, Int>> = listOf(
+        Triple(255, 0, 0),
+        Triple(255, 77, 0),
+        Triple(255, 103, 0),
+        Triple(255, 129, 0),
+        Triple(255, 167, 0),
+    )
+
+    fun sunriseRgb(progress: Float): Triple<Int, Int, Int> {
+        val p = progress.coerceIn(0f, 1f)
+        val scaled = p * (SUNRISE_RGB_STOPS.size - 1)
+        val idx = scaled.toInt().coerceIn(0, SUNRISE_RGB_STOPS.size - 2)
+        val frac = scaled - idx
+        val a = SUNRISE_RGB_STOPS[idx]
+        val b = SUNRISE_RGB_STOPS[idx + 1]
+        return Triple(
+            (a.first + (b.first - a.first) * frac).roundToInt().coerceIn(0, 255),
+            (a.second + (b.second - a.second) * frac).roundToInt().coerceIn(0, 255),
+            (a.third + (b.third - a.third) * frac).roundToInt().coerceIn(0, 255),
+        )
     }
 
     fun normalizeSpotifyUri(raw: String): String {
         val s = raw.trim()
         if (s.isEmpty()) return ""
-        val regex = Regex("""https?://open\.spotify\.com/(?:intl-[a-z]{2}/)?(track|album|playlist|artist|episode|show)/([A-Za-z0-9]+)""")
-        val m = regex.find(s)
-        if (m != null) {
+        val webRegex = Regex("""https?://open\.spotify\.com/(?:intl-[a-z]{2}/)?(track|album|playlist|artist|episode|show)/([A-Za-z0-9]+)""")
+        webRegex.find(s)?.let { m ->
             return "spotify:${m.groupValues[1]}:${m.groupValues[2]}"
         }
         return s
     }
 
+    /**
+     * Converts any Spotify web URL, Music Assistant Spotify URI (`spotify://playlist/...` or
+     * `spotify--instance://playlist/...`), or canonical `spotify:playlist:...` URI into a
+     * canonical Spotify app / Web API URI (`spotify:type:id`). Returns `""` for non-Spotify URIs.
+     */
+    fun toSpotifyAppUri(raw: String): String {
+        val norm = normalizeSpotifyUri(raw)
+        if (norm.isEmpty()) return ""
+        val maSpotifyRegex = Regex("""^spotify(?:--[A-Za-z0-9_-]+)?://(track|album|playlist|artist|episode|show)/([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
+        maSpotifyRegex.find(norm)?.let { m ->
+            return "spotify:${m.groupValues[1].lowercase()}:${m.groupValues[2]}"
+        }
+        val canonicalRegex = Regex("""^spotify:(track|album|playlist|artist|episode|show):([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
+        canonicalRegex.find(norm)?.let { m ->
+            return "spotify:${m.groupValues[1].lowercase()}:${m.groupValues[2]}"
+        }
+        return ""
+    }
+
+    fun isSpotifyUri(raw: String): Boolean = toSpotifyAppUri(raw).isNotBlank()
+
     fun toMusicAssistantMediaId(raw: String): String {
         val norm = normalizeSpotifyUri(raw)
-        if (norm.startsWith("spotify:") && !norm.startsWith("spotify://")) {
-            val parts = norm.split(":")
+        val appUri = toSpotifyAppUri(norm)
+        if (appUri.isNotEmpty() && !norm.contains("://")) {
+            val parts = appUri.split(":")
             if (parts.size >= 3) return "spotify://${parts[1]}/${parts[2]}"
         }
         return norm

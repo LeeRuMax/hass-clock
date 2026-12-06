@@ -16,6 +16,7 @@ import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HaClient
 import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.model.ClockMath
+import io.github.leerumax.hassclock.model.HaLight
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -44,8 +45,8 @@ class WakeUpLightService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        val lights = store.current.haCache.resolveLights(alarm.wakeUpAreaIds, alarm.wakeUpLightEntityIds)
-        if (lights.isEmpty()) {
+        val initialLights = store.current.haCache.resolveLightObjects(alarm.wakeUpAreaIds, alarm.wakeUpLightEntityIds)
+        if (initialLights.isEmpty()) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -66,21 +67,29 @@ class WakeUpLightService : Service() {
         val totalSteps = (totalSeconds / stepIntervalSec).coerceAtLeast(2)
         val settings = store.current.settings
         val requireHome = alarm.wakeUpOnlyOnLocalHa || settings.homeOnlyExternalSpeakers
+        var activeLights: List<HaLight> = initialLights
 
         fun runStep(step: Int) {
             if (cancelled) return
             val progress = (step.toFloat() / totalSteps.toFloat()).coerceIn(0f, 1f)
             val pct = ClockMath.sunriseBrightnessPct(progress, alarm.wakeUpTargetBrightnessPct, minPct = 1)
-            val kelvin = if (alarm.wakeUpWarmToCool) ClockMath.sunriseKelvin(progress) else null
+            val rgb = ClockMath.sunriseRgb(progress)
+            val kelvin = if (alarm.wakeUpWarmToCool) {
+                ClockMath.sunriseKelvin(progress, alarm.wakeUpStartKelvin, alarm.wakeUpEndKelvin)
+            } else {
+                null
+            }
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.notify(NOTIF_ID, buildNotification(alarm, pct))
 
+            val stepLights = activeLights
             io.execute {
-                val ok = HaClient.setLightsBrightness(
+                val ok = HaClient.setWakeUpLights(
                     config = haCfg,
-                    entityIds = lights,
+                    lights = stepLights,
                     brightnessPct = pct,
                     transitionSec = if (step == 0) 2 else stepIntervalSec,
+                    rgbColor = rgb,
                     kelvin = kelvin,
                     allowExternal = !requireHome,
                 )
@@ -100,17 +109,25 @@ class WakeUpLightService : Service() {
             }
         }
 
-        // Pre-flight guard: check HA auto-skip condition and home presence before touching any lights
+        // Pre-flight guard: check HA auto-skip condition, home presence, and refresh legacy light capabilities
         io.execute {
             val shouldSkip = alarm.skipConditionEntityId.isNotBlank() &&
                 alarm.skipConditionValue.isNotBlank() &&
                 HaClient.evaluateConditionMatches(haCfg, alarm.skipConditionEntityId, alarm.skipConditionValue)
             val atHome = !requireHome || HaClient.isUserAtHome(haCfg, settings.personEntityId, homeOnlyExternal = true)
+            val hydrated = if (!cancelled && !shouldSkip && atHome) {
+                initialLights.map { light ->
+                    HaClient.refreshLightCapabilities(haCfg, light, allowExternal = !requireHome)
+                }
+            } else {
+                initialLights
+            }
             handler.post {
                 if (cancelled || shouldSkip || !atHome) {
                     cancelled = true
                     stopSelf()
                 } else {
+                    activeLights = hydrated
                     runStep(0)
                 }
             }

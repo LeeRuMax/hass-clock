@@ -16,10 +16,10 @@ HassClock combines everyday alarm, timer, world clock, stopwatch, and bedtime to
 
 ### Alarms and wake-up light
 - Play alarms on your phone, any Home Assistant speaker or speaker group (Music Assistant, Sonos, Google Cast, ESPHome, native HA `media_player` groups), or a direct Spotify Connect device.
-- Automatic 10-second playback watchdog: if an external speaker, stream, or music service fails to start, the phone alarm tone takes over so you do not oversleep.
+- Automatic 12-second playback watchdog: if an external speaker, stream, or music service fails to start, the phone alarm tone takes over so you do not oversleep.
 - Music Assistant library browser and cross-provider search (playlists, radio stations, albums, tracks, artists, podcasts) with shuffle and radio mode.
 - Direct Spotify integration via OAuth 2.0 PKCE (`hassclock://spotify-callback`) if you want Spotify without Music Assistant.
-- Room wake-up light: discovers your Home Assistant areas and `light.*` entities (filtering out speaker indicator LEDs) and ramps brightness and color temperature (2200K to 3600K) over 5 to 30 minutes before the alarm.
+- Room wake-up light: discovers your Home Assistant areas and `light.*` entities (filtering out speaker indicator LEDs) and ramps brightness with a 5-stop sunrise RGB curve for color lights (`#ff0000` to `#ffa700`) and a toggleable warm-to-cool Kelvin range (`1800–6500 K`, clamped per bulb) for tunable white lights over 5 to 30 minutes before the alarm.
 - Trigger Home Assistant `scene.*`, `script.*`, or `input_boolean.*` actions when an alarm rings or is dismissed.
 - 5-second audio and speaker preview button inside the alarm editor.
 

@@ -311,42 +311,42 @@ fun BedtimeScreen(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.weight(1f),
                     onClick = {
-                        val normUri = ClockMath.normalizeSpotifyUri(cfg.sleepSoundUri)
+                        val spUri = ClockMath.toSpotifyAppUri(cfg.sleepSoundUri)
                         when (cfg.sleepSoundSpeakerType) {
                             SpeakerType.SPOTIFY_CONNECT -> {
                                 scope.launch {
-                                    val dev = withContext(Dispatchers.IO) {
-                                        SpotifyClient.playOnConnectDevice(
-                                            state.spotifyConfig, cfg.sleepSoundSpotifyDeviceId, cfg.sleepSoundSpeakerName, normUri, 35, false
+                                    val res = withContext(Dispatchers.IO) {
+                                        SpotifyClient.playOnConnectDeviceDetailed(
+                                            state.spotifyConfig, cfg.sleepSoundSpotifyDeviceId, cfg.sleepSoundSpeakerName, spUri, 35, false
                                         ) { u -> store.updateSpotifyConfig { u } }
                                     }
                                     Toast.makeText(
                                         ctx,
-                                        if (dev != null) cfg.sleepSoundSpeakerName else tr("Speaker unavailable", "Speaker onbereikbaar"),
+                                        if (res.ok) cfg.sleepSoundSpeakerName else res.error.ifBlank { tr("Speaker unavailable", "Speaker onbereikbaar") },
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }
                             }
                             SpeakerType.HA_SPEAKER -> {
                                 scope.launch {
-                                    val ok = withContext(Dispatchers.IO) {
-                                        HaClient.playOnHaSpeaker(
+                                    val res = withContext(Dispatchers.IO) {
+                                        HaClient.playOnHaSpeakerDetailed(
                                             state.haConfig, cfg.sleepSoundSpeakerEntityId, cfg.sleepSoundSpeakerIsMa,
                                             cfg.sleepSoundUri, cfg.sleepSoundMediaType,
                                         )
                                     }
                                     Toast.makeText(
                                         ctx,
-                                        if (ok) cfg.sleepSoundSpeakerName else tr("HA unreachable", "HA onbereikbaar"),
+                                        if (res.ok) cfg.sleepSoundSpeakerName else res.errorMessage.ifBlank { tr("HA unreachable", "HA onbereikbaar") },
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }
                             }
                             SpeakerType.PHONE -> {
-                                if (normUri.startsWith("spotify:") && !normUri.startsWith("spotify://")) {
+                                if (spUri.isNotBlank()) {
                                     runCatching {
                                         ctx.startActivity(
-                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("$normUri:play"))
+                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(spUri))
                                                 .setPackage("com.spotify.music")
                                         )
                                     }

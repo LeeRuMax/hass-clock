@@ -2,6 +2,7 @@ package io.github.leerumax.hassclock.spotify
 
 import android.net.Uri
 import android.util.Base64
+import io.github.leerumax.hassclock.model.ClockMath
 import io.github.leerumax.hassclock.model.MediaCatalogItem
 import io.github.leerumax.hassclock.model.SpotifyConfig
 import io.github.leerumax.hassclock.model.SpotifyDevice
@@ -20,6 +21,13 @@ data class SpotifyAuthResult(
     val config: SpotifyConfig? = null,
     val error: String = "",
 )
+
+data class ConnectPlayResult(
+    val deviceId: String? = null,
+    val error: String = "",
+) {
+    val ok: Boolean get() = !deviceId.isNullOrBlank()
+}
 
 /**
  * Direct Spotify Web API client using OAuth 2.0 PKCE (no client secret required, works in open-source apps
@@ -183,39 +191,177 @@ object SpotifyClient {
         volumePercent: Int,
         shuffle: Boolean = false,
         onUpdated: (SpotifyConfig) -> Unit,
-    ): String? {
-        val fresh = refreshIfNeeded(cfg, onUpdated) ?: return null
-        val devices = getDevices(fresh, onUpdated)
-        val target = devices.firstOrNull { preferredDeviceId.isNotBlank() && it.id == preferredDeviceId }
-            ?: devices.firstOrNull {
-                preferredDeviceName.isNotBlank() && it.name.equals(preferredDeviceName, ignoreCase = true)
-            }
-            ?: devices.firstOrNull {
-                preferredDeviceName.isNotBlank() && it.name.contains(preferredDeviceName, ignoreCase = true)
-            }
-            ?: if (preferredDeviceId.isBlank() && preferredDeviceName.isBlank()) {
-                devices.firstOrNull { it.isActive } ?: devices.firstOrNull()
-            } else null
+    ): String? = playOnConnectDeviceDetailed(
+        cfg, preferredDeviceId, preferredDeviceName, spotifyUri, volumePercent, shuffle, onUpdated
+    ).deviceId
 
-        val devId = target?.id ?: return null
+    fun playOnConnectDeviceDetailed(
+        cfg: SpotifyConfig,
+        preferredDeviceId: String,
+        preferredDeviceName: String,
+        spotifyUri: String,
+        volumePercent: Int,
+        shuffle: Boolean = false,
+        onUpdated: (SpotifyConfig) -> Unit,
+    ): ConnectPlayResult {
+        val canonicalUri = ClockMath.toSpotifyAppUri(spotifyUri)
+        if (canonicalUri.isBlank()) return ConnectPlayResult(error = "Invalid Spotify URI")
+        val fresh = refreshIfNeeded(cfg, onUpdated)
+            ?: return ConnectPlayResult(error = "Spotify sign-in expired")
+        val devices = getDevices(fresh, onUpdated)
+        if (devices.isEmpty()) {
+            return ConnectPlayResult(error = "No active Spotify Connect devices")
+        }
+        val target = matchConnectDevice(devices, preferredDeviceId, preferredDeviceName)
+            ?: return ConnectPlayResult(
+                error = "Spotify Connect: ${preferredDeviceName.ifBlank { "speaker" }} offline",
+            )
+        val devId = target.id
         val qDev = URLEncoder.encode(devId, "UTF-8")
 
-        // Best-effort volume + shuffle before starting playback
-        apiRequest("PUT", "$API_BASE/me/player/volume?volume_percent=${volumePercent.coerceIn(1, 100)}&device_id=$qDev", fresh.accessToken, "")
-        if (shuffle) {
-            apiRequest("PUT", "$API_BASE/me/player/shuffle?state=true&device_id=$qDev", fresh.accessToken, "")
+        // Pre-set volume/shuffle when device is already active
+        if (target.isActive) {
+            apiRequest("PUT", "$API_BASE/me/player/volume?volume_percent=${volumePercent.coerceIn(1, 100)}&device_id=$qDev", fresh.accessToken, "")
+            if (shuffle) {
+                apiRequest("PUT", "$API_BASE/me/player/shuffle?state=true&device_id=$qDev", fresh.accessToken, "")
+            }
         }
 
         val body = JSONObject().apply {
-            if (spotifyUri.startsWith("spotify:track:") || spotifyUri.startsWith("spotify:episode:")) {
-                put("uris", JSONArray().put(spotifyUri))
+            if (canonicalUri.startsWith("spotify:track:") || canonicalUri.startsWith("spotify:episode:")) {
+                put("uris", JSONArray().put(canonicalUri))
             } else {
-                put("context_uri", spotifyUri)
+                put("context_uri", canonicalUri)
             }
         }
-        val playResp = apiRequest("PUT", "$API_BASE/me/player/play?device_id=$qDev", fresh.accessToken, body.toString())
-        return if (playResp.code in 200..299) devId else null
+        var playResp = apiRequest("PUT", "$API_BASE/me/player/play?device_id=$qDev", fresh.accessToken, body.toString())
+
+        // Inactive Connect speakers often reject direct /play with 404 until playback is transferred first
+        if (playResp.code !in 200..299) {
+            val transferBody = JSONObject()
+                .put("device_ids", JSONArray().put(devId))
+                .put("play", false)
+                .toString()
+            val tr = apiRequest("PUT", "$API_BASE/me/player", fresh.accessToken, transferBody)
+            if (tr.code in 200..299) {
+                runCatching { Thread.sleep(400L) }
+                playResp = apiRequest("PUT", "$API_BASE/me/player/play?device_id=$qDev", fresh.accessToken, body.toString())
+            }
+        }
+
+        if (playResp.code !in 200..299) {
+            val apiMsg = runCatching {
+                JSONObject(playResp.body).optJSONObject("error")?.optString("message", "").orEmpty()
+            }.getOrDefault("").ifBlank { "HTTP ${playResp.code}" }
+            return ConnectPlayResult(error = "Spotify: $apiMsg")
+        }
+
+        // Apply volume & shuffle after playback activates on previously idle devices
+        if (!target.isActive) {
+            apiRequest("PUT", "$API_BASE/me/player/volume?volume_percent=${volumePercent.coerceIn(1, 100)}&device_id=$qDev", fresh.accessToken, "")
+            if (shuffle) {
+                apiRequest("PUT", "$API_BASE/me/player/shuffle?state=true&device_id=$qDev", fresh.accessToken, "")
+            }
+        }
+        return ConnectPlayResult(deviceId = devId)
     }
+
+    /**
+     * Resolves a Music Assistant library item (e.g. `library://playlist/2401` titled `"Carly's Christmas"`)
+     * to a canonical `spotify:...` URI via the user's Spotify playlists or Spotify search.
+     */
+    fun resolveUriByTitle(
+        cfg: SpotifyConfig,
+        title: String,
+        mediaType: String,
+        cachedPlaylists: List<MediaCatalogItem> = emptyList(),
+        onUpdated: (SpotifyConfig) -> Unit,
+    ): String? {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty() || !cfg.isConnected) return null
+
+        // 1. Instant match in locally cached Spotify playlists (0ms)
+        matchCatalogItemByTitle(cachedPlaylists, cleanTitle, mediaType)?.let {
+            val appUri = ClockMath.toSpotifyAppUri(it.uri)
+            if (appUri.isNotBlank()) return appUri
+        }
+
+        // 2. Refresh user playlists for playlist items
+        if (mediaType.isBlank() || mediaType.equals("playlist", ignoreCase = true)) {
+            val userPlaylists = getUserPlaylists(cfg, onUpdated)
+            matchCatalogItemByTitle(userPlaylists, cleanTitle, "playlist")?.let {
+                val appUri = ClockMath.toSpotifyAppUri(it.uri)
+                if (appUri.isNotBlank()) return appUri
+            }
+        }
+
+        // 3. Fallback to Spotify catalog search
+        val searched = search(cfg, cleanTitle, onUpdated)
+        matchCatalogItemByTitle(searched, cleanTitle, mediaType)?.let {
+            val appUri = ClockMath.toSpotifyAppUri(it.uri)
+            if (appUri.isNotBlank()) return appUri
+        }
+        return null
+    }
+
+    internal fun matchConnectDevice(
+        devices: List<SpotifyDevice>,
+        preferredDeviceId: String,
+        preferredDeviceName: String,
+    ): SpotifyDevice? {
+        if (devices.isEmpty()) return null
+        val prefId = preferredDeviceId.trim()
+        val prefName = preferredDeviceName.trim()
+        if (prefId.isNotEmpty()) {
+            devices.firstOrNull { it.id == prefId }?.let { return it }
+        }
+        if (prefName.isNotEmpty()) {
+            val normPref = normalizeDeviceName(prefName)
+            devices.firstOrNull { it.name.equals(prefName, ignoreCase = true) }?.let { return it }
+            if (normPref.isNotEmpty()) {
+                devices.firstOrNull { normalizeDeviceName(it.name) == normPref }?.let { return it }
+            }
+            devices.firstOrNull { it.name.contains(prefName, ignoreCase = true) }?.let { return it }
+            if (normPref.length >= 3) {
+                devices.firstOrNull { dev ->
+                    val normDev = normalizeDeviceName(dev.name)
+                    normDev.length >= 3 && (normDev.contains(normPref) || normPref.contains(normDev))
+                }?.let { return it }
+            }
+            return null
+        }
+        return devices.firstOrNull { it.isActive } ?: devices.firstOrNull()
+    }
+
+    internal fun findPhoneConnectDevice(devices: List<SpotifyDevice>): SpotifyDevice? =
+        devices.firstOrNull { it.type.equals("Smartphone", ignoreCase = true) && it.isActive }
+            ?: devices.firstOrNull { it.type.equals("Smartphone", ignoreCase = true) }
+
+    internal fun matchCatalogItemByTitle(
+        items: List<MediaCatalogItem>,
+        title: String,
+        mediaType: String,
+    ): MediaCatalogItem? {
+        val target = title.trim()
+        if (target.isEmpty() || items.isEmpty()) return null
+        val wantType = mediaType.trim().lowercase()
+        val typeFiltered = if (wantType.isNotEmpty()) {
+            items.filter { it.mediaType.equals(wantType, ignoreCase = true) }.ifEmpty { items }
+        } else items
+        typeFiltered.firstOrNull { it.title.trim().equals(target, ignoreCase = true) }?.let { return it }
+        val normTarget = target.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+        if (normTarget.length >= 3) {
+            typeFiltered.firstOrNull {
+                it.title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim() == normTarget
+            }?.let { return it }
+        }
+        return null
+    }
+
+    private fun normalizeDeviceName(name: String): String = name.trim().lowercase()
+        .replace(Regex("""\s+(speaker|media player|audio|cast|player)$"""), "")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
 
     fun setConnectVolume(cfg: SpotifyConfig, deviceId: String, volumePercent: Int, onUpdated: (SpotifyConfig) -> Unit): Boolean {
         val fresh = refreshIfNeeded(cfg, onUpdated) ?: return false

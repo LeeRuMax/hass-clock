@@ -2,6 +2,10 @@
 
 All notable changes to HassClock are documented here.
 
+## v0.5.2
+
+- **Full non-admin Home Assistant user support:** When syncing with a non-admin Home Assistant user token (where `/api/template` returns `401 Unauthorized`), HassClock now automatically falls back to Home Assistant's non-admin WebSocket registries (`config/area_registry/list`, `config/device_registry/list`, `config/entity_registry/list`) so rooms, wake-up lights, and Music Assistant (including per-user Spotify provider filters) all discover and work identically for every family member.
+
 ## v0.5.1
 
 - **Capability-aware Wake-up Lights:** Home Assistant sync now detects each light's `supported_color_modes` and Kelvin range (`min_color_temp_kelvin` / `max_color_temp_kelvin`, with legacy mired fallback) so mixed rooms with color bulbs, tunable white bulbs, and plain dimmers each receive the right command.

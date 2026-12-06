@@ -736,4 +736,27 @@ class HassClockTests {
         )
         assertEquals("HTTP 500", HaClient.extractHaErrorMessage("", "HTTP 500"))
     }
+
+    @Test
+    fun nonAdminRegistrySyncBuildsAreasAndMusicAssistantEntry() {
+        val areas = org.json.JSONArray(
+            """[{"area_id":"bedroom","name":"Bedroom"},{"area_id":"kitchen","name":"Kitchen"}]"""
+        )
+        val devices = org.json.JSONArray(
+            """[{"id":"dev_bed_lamp","area_id":"bedroom"},{"id":"dev_kit_spk","area_id":"kitchen"}]"""
+        )
+        val entities = org.json.JSONArray(
+            """[
+              {"entity_id":"light.bed_lamp","platform":"mqtt","device_id":"dev_bed_lamp","area_id":null,"config_entry_id":"e1","disabled_by":null},
+              {"entity_id":"light.bed_led","platform":"esphome","device_id":"dev_bed_lamp","area_id":null,"config_entry_id":"e2","disabled_by":null},
+              {"entity_id":"media_player.kitchen_ma","platform":"music_assistant","device_id":"dev_kit_spk","area_id":null,"config_entry_id":"01MAENTRY123","disabled_by":null}
+            ]"""
+        )
+        val tpl = io.github.leerumax.hassclock.ha.HaRegistrySync.buildTemplateFromRegistries(areas, devices, entities)
+        assertTrue(tpl.contains("MA_ENTRY|01MAENTRY123"))
+        assertTrue(tpl.contains("MA_ENTS|media_player.kitchen_ma"))
+        assertTrue(tpl.contains("MP_AREA|media_player.kitchen_ma|Kitchen"))
+        assertTrue(tpl.contains("AREA|bedroom|Bedroom|light.bed_lamp"))
+        assertFalse(tpl.contains("light.bed_led"))
+    }
 }

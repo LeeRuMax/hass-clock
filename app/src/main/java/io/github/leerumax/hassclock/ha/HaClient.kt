@@ -56,9 +56,16 @@ object HaClient {
 
             val tplBody = JSONObject().put("template", SYNC_TEMPLATE).toString()
             val tplResp = request("POST", "$base/api/template", config.token, tplBody)
+            // Non-admin Home Assistant users receive 401/403 from /api/template; fall back to
+            // non-admin WebSocket registry calls so rooms, lights, and Music Assistant still sync fully.
+            val templateOut = if (tplResp.code in 200..299) {
+                tplResp.body
+            } else {
+                HaRegistrySync.fetchRegistryTemplate(base, config.token)
+            }
             val baseParsed = parseSyncData(
                 statesJson = statesResp.body,
-                templateOutput = if (tplResp.code in 200..299) tplResp.body else "",
+                templateOutput = templateOut,
             )
             // Pre-populate Music Assistant playlists & radio stations when MA is installed
             val workingCfg = config.copy(lastKnownWorkingUrl = base)
@@ -651,8 +658,8 @@ object HaClient {
             val name = friendlyById[eid] ?: eid
             val st = stateById[eid] ?: ""
             val dc = attrs?.optString("device_class", "").orEmpty()
-            val isMa = eid in maEntities
             val maPlayerType = attrs?.optString("mass_player_type", "").orEmpty()
+            val isMa = (eid in maEntities) || maPlayerType.isNotBlank() || !attrs?.optString("active_queue").isNullOrBlank()
             val hasGroupMembers = (attrs?.optJSONArray("group_members")?.length() ?: 0) > 0
             val hasEntityGroup = (attrs?.optJSONArray("entity_id")?.length() ?: 0) > 0
             val isGroup = when {

@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -395,10 +396,12 @@ fun AlarmEditorDialog(
                     if (caps.hasLights && alarm.wakeUpLightEnabled) {
                         Spacer(Modifier.height(6.dp))
                         val resolvedLights = state.haCache.resolveLightObjects(alarm.wakeUpAreaIds, alarm.wakeUpLightEntityIds)
-                        val areaNames = state.haCache.areas.filter { it.areaId in alarm.wakeUpAreaIds }.map { it.name }
+                        val touchedAreaNames = state.haCache.areas.filter { area ->
+                            area.areaId in alarm.wakeUpAreaIds || area.lights.any { it.entityId in alarm.wakeUpLightEntityIds }
+                        }.map { it.name }
                         val lightSummary = when {
                             resolvedLights.isEmpty() -> tr("None selected", "Geen gekozen")
-                            areaNames.isNotEmpty() -> "${areaNames.joinToString(", ")} (${trCount(resolvedLights.size, "light", "lights", "lamp", "lampen")})"
+                            touchedAreaNames.isNotEmpty() -> "${touchedAreaNames.joinToString(", ")} (${trCount(resolvedLights.size, "light", "lights", "lamp", "lampen")})"
                             else -> trCount(resolvedLights.size, "light", "lights", "lamp", "lampen")
                         }
                         HaListTile(
@@ -1185,88 +1188,150 @@ fun RoomLightPickerDialog(
             if (cache.areas.isEmpty() && cache.ungroupedLights.isEmpty()) {
                 Text(tr("No lights", "Geen lampen"))
             } else {
-                Column(modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+                val selectionSummary = buildList {
                     cache.areas.forEach { area ->
-                        val areaChecked = area.areaId in areasSet
-                        val isOpen = expanded[area.areaId] == true
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { expanded[area.areaId] = !isOpen }
-                                .padding(vertical = 4.dp),
+                        val count = if (area.areaId in areasSet) area.lights.size else area.lights.count { it.entityId in lightsSet }
+                        if (count > 0) add("${area.name} ($count)")
+                    }
+                    val otherCount = cache.ungroupedLights.count { it.entityId in lightsSet }
+                    if (otherCount > 0) add("${tr("Other", "Overig")} ($otherCount)")
+                }
+                Column(modifier = Modifier.heightIn(max = 460.dp)) {
+                    if (selectionSummary.isNotEmpty()) {
+                        Surface(
+                            color = SunriseAmber.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, SunriseAmber.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         ) {
-                            Checkbox(
-                                checked = areaChecked,
-                                onCheckedChange = { ck ->
-                                    if (ck) {
-                                        if (area.areaId !in areasSet) areasSet.add(area.areaId)
-                                    } else {
-                                        areasSet.remove(area.areaId)
-                                    }
-                                },
+                            Text(
+                                text = "${tr("Selected", "Gekozen")}: ${selectionSummary.joinToString(" · ")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SunriseAmber,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(area.name, fontWeight = FontWeight.Medium)
-                                Text(
-                                    trCount(area.lights.size, "light", "lights", "lamp", "lampen"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Text(if (isOpen) "▲" else "▼", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (isOpen) {
-                            area.lights.forEach { light ->
-                                val lChecked = areaChecked || light.entityId in lightsSet
-                                val toggleLight = {
-                                    if (areaChecked) {
-                                        areasSet.remove(area.areaId)
-                                        area.lights.filter { it.entityId != light.entityId }.forEach {
-                                            if (it.entityId !in lightsSet) lightsSet.add(it.entityId)
+                    }
+                    Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        cache.areas.forEach { area ->
+                            val areaChecked = area.areaId in areasSet
+                            val selectedInArea = if (areaChecked) area.lights.size else area.lights.count { it.entityId in lightsSet }
+                            val areaState = when {
+                                areaChecked || (area.lights.isNotEmpty() && selectedInArea == area.lights.size) -> ToggleableState.On
+                                selectedInArea > 0 -> ToggleableState.Indeterminate
+                                else -> ToggleableState.Off
+                            }
+                            val isOpen = expanded[area.areaId] == true
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { expanded[area.areaId] = !isOpen }
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                TriStateCheckbox(
+                                    state = areaState,
+                                    onClick = {
+                                        val areaLightIds = area.lights.map { it.entityId }.toSet()
+                                        if (areaState == ToggleableState.On) {
+                                            areasSet.remove(area.areaId)
+                                            lightsSet.removeAll { it in areaLightIds }
+                                        } else {
+                                            if (area.areaId !in areasSet) areasSet.add(area.areaId)
+                                            lightsSet.removeAll { it in areaLightIds }
                                         }
-                                    } else if (light.entityId in lightsSet) {
-                                        lightsSet.remove(light.entityId)
+                                    },
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = area.name,
+                                        fontWeight = if (selectedInArea > 0) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selectedInArea > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                                    )
+                                    val subText = if (selectedInArea > 0) {
+                                        "$selectedInArea / ${area.lights.size} ${tr("selected", "gekozen")}"
                                     } else {
-                                        lightsSet.add(light.entityId)
+                                        trCount(area.lights.size, "light", "lights", "lamp", "lampen")
+                                    }
+                                    Text(
+                                        text = subText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (selectedInArea > 0) SunriseAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (selectedInArea > 0) FontWeight.Medium else FontWeight.Normal,
+                                    )
+                                }
+                                if (selectedInArea > 0 && !isOpen) {
+                                    Surface(
+                                        color = SunriseAmber.copy(alpha = 0.18f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.padding(end = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = "$selectedInArea/${area.lights.size}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SunriseAmber,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
                                     }
                                 }
+                                Text(if (isOpen) "▲" else "▼", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (isOpen) {
+                                area.lights.forEach { light ->
+                                    val lChecked = areaChecked || light.entityId in lightsSet
+                                    val toggleLight = {
+                                        if (areaChecked) {
+                                            areasSet.remove(area.areaId)
+                                            area.lights.filter { it.entityId != light.entityId }.forEach {
+                                                if (it.entityId !in lightsSet) lightsSet.add(it.entityId)
+                                            }
+                                        } else if (light.entityId in lightsSet) {
+                                            lightsSet.remove(light.entityId)
+                                        } else {
+                                            lightsSet.add(light.entityId)
+                                        }
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth().padding(start = 28.dp).clickable { toggleLight() },
+                                    ) {
+                                        Checkbox(checked = lChecked, onCheckedChange = { toggleLight() })
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(light.name, style = MaterialTheme.typography.bodyMedium)
+                                            lightCapabilitySubtitle(light)?.let { sub ->
+                                                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        }
+                        if (cache.ungroupedLights.isNotEmpty()) {
+                            Text(
+                                tr("Other", "Overig"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            cache.ungroupedLights.forEach { light ->
+                                val ck = light.entityId in lightsSet
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth().padding(start = 28.dp).clickable { toggleLight() },
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        if (ck) lightsSet.remove(light.entityId) else lightsSet.add(light.entityId)
+                                    },
                                 ) {
-                                    Checkbox(checked = lChecked, onCheckedChange = { toggleLight() })
+                                    Checkbox(checked = ck, onCheckedChange = { if (it) lightsSet.add(light.entityId) else lightsSet.remove(light.entityId) })
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(light.name, style = MaterialTheme.typography.bodyMedium)
                                         lightCapabilitySubtitle(light)?.let { sub ->
                                             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                    }
-                                }
-                            }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                    }
-                    if (cache.ungroupedLights.isNotEmpty()) {
-                        Text(
-                            tr("Other", "Overig"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                        cache.ungroupedLights.forEach { light ->
-                            val ck = light.entityId in lightsSet
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    if (ck) lightsSet.remove(light.entityId) else lightsSet.add(light.entityId)
-                                },
-                            ) {
-                                Checkbox(checked = ck, onCheckedChange = { if (it) lightsSet.add(light.entityId) else lightsSet.remove(light.entityId) })
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(light.name, style = MaterialTheme.typography.bodyMedium)
-                                    lightCapabilitySubtitle(light)?.let { sub ->
-                                        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }

@@ -136,7 +136,10 @@ class AlarmReceiver : BroadcastReceiver() {
             }
 
             AlarmScheduler.ACTION_TOGGLE_SLEEP_MODE -> {
-                val nowActive = ClockStore.get(appCtx).current.bedtime.sleepModeActiveNow
+                val nowActive = SleepModeController.isEffectiveSleepModeActive(
+                    appCtx,
+                    ClockStore.get(appCtx).current.bedtime,
+                )
                 SleepModeController.setSleepMode(appCtx, enable = !nowActive, runHaActions = true)
             }
         }

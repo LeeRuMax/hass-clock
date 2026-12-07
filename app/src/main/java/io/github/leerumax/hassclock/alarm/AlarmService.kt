@@ -842,7 +842,8 @@ class AlarmService : Service() {
                     }
                 }
             }
-            if (!autoSilenced && (alarm.isBedtimeWakeAlarm || store.current.bedtime.sleepModeActiveNow)) {
+            val sleepActive = SleepModeController.isEffectiveSleepModeActive(this, store.current.bedtime)
+            if (!autoSilenced && (alarm.isBedtimeWakeAlarm || sleepActive)) {
                 SleepModeController.setSleepMode(this, enable = false, runHaActions = true)
             }
         }

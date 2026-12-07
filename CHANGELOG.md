@@ -2,6 +2,13 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.7.3] - 2026-12-07
+### Improved
+- **Live Samsung Sleep Mode detection & auto-off on alarm dismiss (`SleepModeController.kt`, `BedtimeScreen.kt`, `AlarmService.kt`, `AlarmReceiver.kt`, `ClockWidgets.kt`):**
+  - Reads Samsung's public `Settings.Global.mode_id` (`100` = Sleep Mode) so the **Bedtime** screen toggle, home-screen widget, and alarm-dismiss handler always know when Samsung Sleep Mode is active (even when started from Samsung Quick Settings) and automatically send `Sleep Mode OFF` when you dismiss any alarm.
+  - Upgraded the silent Samsung Routine bridge notification channel (`hassclock_samsung_routine_bridge_v2`, silent `IMPORTANCE_DEFAULT` with 8s auto-timeout) for reliable matching in Samsung Modes & Routines across One UI 7–9.
+  - Added a direct **Routines** shortcut button alongside **Samsung Sleep** in the Bedtime tab and documented the 2-routine setup in `README.md`.
+
 ## [0.7.2] - 2026-12-07
 ### Improved
 - **Local Home Assistant `/media` & non-Music-Assistant speaker playback:** `media-source://...` URIs (local HA `/media` audio files and Radio Browser items picked from `custom:hassclock-card`'s new visual Media Browser in `hass-clock-integration v0.3.2+`) now route directly through native Home Assistant `media_player.play_media` with `media_content_type: "music"` on any HA speaker (Google Cast, Sonos, ESPHome, VLC, DLNA, or Music Assistant), with immediate reliable fallback to the phone's own alarm ringtone when the speaker is set to **Phone**.

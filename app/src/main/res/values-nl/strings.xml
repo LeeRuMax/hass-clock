@@ -290,7 +290,8 @@
     <string name="bedtime_suppress_aod">Always-On Display uit</string>
     <string name="bedtime_samsung_routines">Samsung Standen en routines</string>
     <string name="bedtime_send_routine_notif">Routine-signaal sturen</string>
-    <string name="bedtime_open_samsung_sleep">Open Samsung Slaap</string>
+    <string name="bedtime_open_samsung_sleep">Samsung Slaap</string>
+    <string name="bedtime_open_samsung_routines">Routines</string>
     <string name="bedtime_at_bedtime">Bij bedtijd</string>
     <string name="bedtime_at_wakeup">Bij ontwaken</string>
     <string name="bedtime_sleep_sounds">Slaapgeluiden</string>

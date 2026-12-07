@@ -280,7 +280,10 @@ object ClockWidgets {
     private fun buildCompact(context: Context, cfg: WidgetConfig): RemoteViews {
         val lctx = LocaleHelper.localizedContext(context)
         val pal = paletteFor(cfg.style)
-        val sleepOn = ClockStore.get(context).current.bedtime.sleepModeActiveNow
+        val sleepOn = io.github.leerumax.hassclock.sleep.SleepModeController.isEffectiveSleepModeActive(
+            context,
+            ClockStore.get(context).current.bedtime,
+        )
         val views = RemoteViews(context.packageName, R.layout.widget_compact)
         views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context, 0, 8105))
         views.setInt(R.id.widget_card, "setBackgroundResource", pal.pillBgRes)

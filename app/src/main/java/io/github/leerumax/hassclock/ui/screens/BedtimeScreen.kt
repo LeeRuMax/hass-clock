@@ -56,8 +56,12 @@ fun BedtimeScreen(
     var showSleepSpeakerPicker by remember { mutableStateOf(false) }
 
     val resumeTick = rememberResumeTick()
+    var sleepToggleTick by remember { mutableIntStateOf(0) }
     val hasDndPerm = remember(resumeTick) { SleepModeController.hasNotificationPolicyAccess(ctx) }
     val hasSamsungRoutines = remember { SleepModeController.isSamsungRoutinesInstalled(ctx) }
+    val sleepActive = remember(resumeTick, sleepToggleTick, cfg.sleepModeActiveNow, cfg.samsungRoutineBridge) {
+        SleepModeController.isEffectiveSleepModeActive(ctx, cfg)
+    }
     val caps = remember(state) { AppCapabilities.from(state) }
 
     Column(
@@ -75,9 +79,9 @@ fun BedtimeScreen(
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    stringResource(if (cfg.sleepModeActiveNow) R.string.bedtime_sleep_active else R.string.bedtime_subtitle),
+                    stringResource(if (sleepActive) R.string.bedtime_sleep_active else R.string.bedtime_subtitle),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (cfg.sleepModeActiveNow) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (sleepActive) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = onOpenSettings) {
@@ -92,21 +96,24 @@ fun BedtimeScreen(
         // Instant Sleep Mode card
         HaCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                HaIconBadge(icon = HaIcons.Bedtime, tint = if (cfg.sleepModeActiveNow) HaBlue else SleepIndigo)
+                HaIconBadge(icon = HaIcons.Bedtime, tint = if (sleepActive) HaBlue else SleepIndigo)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.bedtime_sleep_mode), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text(
-                        stringResource(if (cfg.sleepModeActiveNow) R.string.common_on else R.string.common_off),
+                        stringResource(if (sleepActive) R.string.common_on else R.string.common_off),
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (cfg.sleepModeActiveNow) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (sleepActive) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Button(
                     shape = RoundedCornerShape(10.dp),
-                    onClick = { SleepModeController.setSleepMode(ctx, enable = !cfg.sleepModeActiveNow, runHaActions = true) },
+                    onClick = {
+                        SleepModeController.setSleepMode(ctx, enable = !sleepActive, runHaActions = true)
+                        sleepToggleTick++
+                    },
                 ) {
-                    Text(stringResource(if (cfg.sleepModeActiveNow) R.string.bedtime_turn_off else R.string.bedtime_turn_on))
+                    Text(stringResource(if (sleepActive) R.string.bedtime_turn_off else R.string.bedtime_turn_on))
                 }
             }
         }
@@ -228,11 +235,21 @@ fun BedtimeScreen(
                     onCheckedChange = { v -> store.updateBedtime { it.copy(samsungRoutineBridge = v) } },
                 )
                 Spacer(Modifier.height(6.dp))
-                OutlinedButton(
-                    shape = RoundedCornerShape(10.dp),
-                    onClick = { SleepModeController.openSamsungSleepMode(ctx) },
-                ) {
-                    Text(stringResource(R.string.bedtime_open_samsung_sleep))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        shape = RoundedCornerShape(10.dp),
+                        onClick = { SleepModeController.openSamsungSleepMode(ctx) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.bedtime_open_samsung_sleep), maxLines = 1, softWrap = false)
+                    }
+                    OutlinedButton(
+                        shape = RoundedCornerShape(10.dp),
+                        onClick = { SleepModeController.openSamsungRoutinesTab(ctx) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.bedtime_open_samsung_routines), maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }

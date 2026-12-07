@@ -293,6 +293,7 @@
     <string name="bedtime_samsung_routines">Samsung Modes &amp; Routines</string>
     <string name="bedtime_send_routine_notif">Send routine notification</string>
     <string name="bedtime_open_samsung_sleep">Open Samsung Sleep</string>
+    <string name="bedtime_open_samsung_routines">Open Routines</string>
     <string name="bedtime_at_bedtime">At bedtime</string>
     <string name="bedtime_at_wakeup">At wake-up</string>
     <string name="bedtime_sleep_sounds">Sleep sounds</string>

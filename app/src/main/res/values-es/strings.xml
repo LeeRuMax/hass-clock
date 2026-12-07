@@ -297,7 +297,8 @@
     <string name="bedtime_suppress_aod">Desactivar Always-On Display</string>
     <string name="bedtime_samsung_routines">Modos y rutinas de Samsung</string>
     <string name="bedtime_send_routine_notif">Enviar señal de rutina</string>
-    <string name="bedtime_open_samsung_sleep">Abrir Samsung Sueño</string>
+    <string name="bedtime_open_samsung_sleep">Samsung Sueño</string>
+    <string name="bedtime_open_samsung_routines">Rutinas</string>
     <string name="bedtime_at_bedtime">Al acostarse</string>
     <string name="bedtime_at_wakeup">Al despertar</string>
     <string name="bedtime_sleep_sounds">Sonidos para dormir</string>

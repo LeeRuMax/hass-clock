@@ -91,6 +91,20 @@ Download the latest `hass-clock-v*.apk` from [GitHub Releases](https://github.co
 2. Add `hassclock://spotify-callback` as a Redirect URI.
 3. Paste the Client ID under **Settings -> Spotify Direct** and tap **Sign in with Spotify**.
 
+### Optional: Samsung Modes & Routines (native Samsung Sleep Mode)
+Samsung locks direct third-party toggling of **Sleep Mode** (`com.samsung.android.app.routines`) behind `signature|privileged` system permissions. HassClock works around this cleanly with zero root or hacks:
+- HassClock reads Samsung's active mode (`Settings.Global.mode_id == 100`) so the **Sleep Mode** button at the top of the **Bedtime** tab, home-screen widget, and alarm-dismiss logic always stay in sync with Samsung Sleep Mode — even when toggled from Samsung Quick Settings.
+- Whenever you toggle Sleep Mode in HassClock (via the top **Bedtime** button, your schedule, the widget, or dismissing any alarm while Samsung Sleep Mode is active), HassClock posts a silent, auto-expiring notification (`Sleep Mode ON` / `Sleep Mode OFF`) when **Send routine notification** is enabled under **Bedtime -> Samsung Modes & Routines**.
+
+To make Samsung's native **Sleep Mode** (including Eye Comfort Shield, Power Saving, App Restrictions, and Galaxy Watch sync) switch automatically, set up these quick routines once in **Settings -> Modes and Routines -> Routines** (or tap **Open Routines** in HassClock's Bedtime tab):
+
+1. **Routine 1 — Turn Samsung Sleep Mode ON:**
+   - **If:** **Notification received** *(grant Modes and Routines Notification Access when prompted)* -> App: **HassClock** -> **Notification with specific keywords**: `Sleep Mode ON`
+   - **Then:** **Modes** -> **Turn on mode** -> **Sleep**
+2. **Routine 2 — Turn Samsung Sleep Mode OFF** *(Samsung Routines does not offer a direct "Turn off mode" action, so pick either built-in workaround)*:
+   - **Option A (100% silent, works while locked):** Create an empty custom Mode named **Awake** (with no settings), then create a Routine: **If** Notification received from **HassClock** (`Sleep Mode OFF`) -> **Then** **Modes** -> **Turn on mode** -> **Awake** (immediately exits Sleep Mode and restores all settings).
+   - **Option B (returns to no active mode):** Create a Routine: **If** Notification received from **HassClock** (`Sleep Mode OFF`) -> **Then** **Bixby** -> **Ask Bixby**: `Turn off Sleep mode` *(may require unlocked screen depending on Bixby settings)*.
+
 ## Privacy
 
 - All configuration and tokens stay on your device in private app storage (`android:allowBackup="false"`).

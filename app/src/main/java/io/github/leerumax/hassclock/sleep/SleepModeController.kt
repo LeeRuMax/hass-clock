@@ -35,11 +35,24 @@ import java.util.concurrent.Executors
  */
 object SleepModeController {
 
-    const val ROUTINE_CHANNEL_ID = "hassclock_samsung_routine_bridge"
+    const val ROUTINE_CHANNEL_ID = "hassclock_samsung_routine_bridge_v2"
+    const val SAMSUNG_SLEEP_MODE_ID = 100
     private const val ROUTINE_NOTIF_ID = 4910
     private const val RULE_PREF = "hass_clock_zen_rule_id"
     private val CONDITION_URI: Uri = Uri.parse("condition://io.github.leerumax.hassclock/bedtime")
     private val ioExecutor = Executors.newSingleThreadExecutor()
+
+    /** Reads Samsung Modes & Routines public Settings.Global mode_id (100 = Sleep Mode, 0 = none). */
+    fun isSamsungSleepModeActive(context: Context): Boolean {
+        return runCatching {
+            Settings.Global.getInt(context.contentResolver, "mode_id", 0) == SAMSUNG_SLEEP_MODE_ID
+        }.getOrDefault(false)
+    }
+
+    /** True when either HassClock's sleep mode or (with Samsung bridge enabled) Samsung Sleep Mode is active. */
+    fun isEffectiveSleepModeActive(context: Context, cfg: BedtimeConfig): Boolean {
+        return cfg.sleepModeActiveNow || (cfg.samsungRoutineBridge && isSamsungSleepModeActive(context))
+    }
 
     fun hasNotificationPolicyAccess(context: Context): Boolean {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -79,6 +92,22 @@ object SleepModeController {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
             Intent("android.settings.BEDTIME_SETTINGS").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            context.packageManager.getLaunchIntentForPackage("com.samsung.android.app.routines")?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        ).filterNotNull()
+        for (i in intents) {
+            if (runCatching { context.startActivity(i); true }.getOrDefault(false)) return true
+        }
+        return false
+    }
+
+    fun openSamsungRoutinesTab(context: Context): Boolean {
+        val intents = listOf(
+            Intent("com.samsung.android.app.routines.action.LAUNCH_ROUTINE_TAB").apply {
+                setPackage("com.samsung.android.app.routines")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
             context.packageManager.getLaunchIntentForPackage("com.samsung.android.app.routines")?.apply {
@@ -200,13 +229,16 @@ object SleepModeController {
     private fun postSamsungRoutineBridgeNotification(context: Context, enable: Boolean) {
         val lctx = LocaleHelper.localizedContext(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        // IMPORTANCE_DEFAULT with sound=null & vibration=false keeps the notification completely silent
+        // while ensuring Samsung Modes & Routines reliably receives the "Notification received" trigger.
         val ch = NotificationChannel(
             ROUTINE_CHANNEL_ID,
             lctx.getString(R.string.sleep_samsung_channel_name),
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             setSound(null, null)
             enableVibration(false)
+            setShowBadge(false)
             description = lctx.getString(R.string.sleep_samsung_channel_desc)
         }
         nm.createNotificationChannel(ch)
@@ -218,7 +250,7 @@ object SleepModeController {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        // Keep exact English trigger keywords in title so existing Samsung Modes & Routines rules continue to match
+        // Keep exact English trigger keywords in title so Samsung Modes & Routines rules always match
         val title = if (enable) "Sleep Mode ON" else "Sleep Mode OFF"
         val text = lctx.getString(
             if (enable) R.string.sleep_samsung_bedtime_started else R.string.sleep_samsung_wakeup
@@ -229,10 +261,14 @@ object SleepModeController {
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(pi)
+            .setOnlyAlertOnce(false)
             .setAutoCancel(true)
-            .setTimeoutAfter(15_000L)
+            .setTimeoutAfter(8_000L)
             .build()
 
-        runCatching { nm.notify(ROUTINE_NOTIF_ID, notif) }
+        runCatching {
+            nm.cancel(ROUTINE_NOTIF_ID)
+            nm.notify(ROUTINE_NOTIF_ID, notif)
+        }
     }
 }

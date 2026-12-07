@@ -1,5 +1,6 @@
 package io.github.leerumax.hassclock.ha
 
+import io.github.leerumax.hassclock.compat.Tls
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -10,8 +11,6 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
 import java.security.SecureRandom
-import java.util.Base64
-import javax.net.ssl.SSLSocketFactory
 
 /**
  * One-shot Home Assistant WebSocket registry fallback for non-admin HA users.
@@ -36,9 +35,8 @@ object HaRegistrySync {
         var sock: Socket? = null
         return try {
             sock = if (isTls) {
-                (SSLSocketFactory.getDefault().createSocket() as Socket).apply {
-                    connect(InetSocketAddress(host, port), 3000)
-                }
+                // SNI + hostname verification + Let's Encrypt roots on Android 5.x (see Tls.kt)
+                Tls.connect(host, port, 3000)
             } else {
                 Socket().apply { connect(InetSocketAddress(host, port), 2500) }
             }
@@ -47,7 +45,7 @@ object HaRegistrySync {
             val inp = BufferedInputStream(sock.getInputStream())
 
             val keyBytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
-            val secKey = Base64.getEncoder().encodeToString(keyBytes)
+            val secKey = android.util.Base64.encodeToString(keyBytes, android.util.Base64.NO_WRAP)
             val hostHeader = if ((isTls && port == 443) || (!isTls && port == 80)) host else "$host:$port"
             val req = "GET $wsPath HTTP/1.1\r\n" +
                 "Host: $hostHeader\r\n" +

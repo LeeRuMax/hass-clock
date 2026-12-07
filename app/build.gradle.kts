@@ -29,10 +29,11 @@ android {
 
     defaultConfig {
         applicationId = "io.github.leerumax.hassclock"
-        minSdk = 26
+        // Backport: Android 5.1 Lollipop MR1 (API 22). See BACKPORT-API22.md.
+        minSdk = 22
         targetSdk = 35
         versionCode = 20
-        versionName = "0.8.1"
+        versionName = "0.8.1-api22"
 
         buildConfigField("String", "DEFAULT_HA_URL", defaultField("haUrl"))
         buildConfigField("String", "DEFAULT_HA_FALLBACK_URL", defaultField("haFallbackUrl"))
@@ -77,6 +78,9 @@ android {
     }
 
     compileOptions {
+        // java.time (LocalDate, ZonedDateTime, DateTimeFormatter…) only exists from API 26:
+        // core library desugaring backports it to API 22.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -106,6 +110,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.activity:activity-compose:1.9.3")
+
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

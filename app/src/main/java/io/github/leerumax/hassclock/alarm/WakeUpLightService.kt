@@ -1,5 +1,6 @@
 package io.github.leerumax.hassclock.alarm
 
+import io.github.leerumax.hassclock.compat.Compat
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -152,12 +153,12 @@ class WakeUpLightService : Service() {
 
     private fun ensureChannel() {
         val lctx = LocaleHelper.localizedContext(this)
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val ch = NotificationChannel(CHANNEL_ID, lctx.getString(R.string.notif_channel_wakeup), NotificationManager.IMPORTANCE_LOW).apply {
-            setSound(null, null)
-            enableVibration(false)
+        Compat.createChannel(this) {
+            NotificationChannel(CHANNEL_ID, lctx.getString(R.string.notif_channel_wakeup), NotificationManager.IMPORTANCE_LOW).apply {
+                setSound(null, null)
+                enableVibration(false)
+            }
         }
-        nm.createNotificationChannel(ch)
     }
 
     private fun buildNotification(alarm: Alarm, currentPct: Int): Notification {
@@ -169,13 +170,13 @@ class WakeUpLightService : Service() {
         )
         val title = lctx.getString(R.string.notif_wakeup_title, alarm.formattedTime())
         val text = lctx.getString(R.string.notif_wakeup_progress, alarm.wakeUpTargetBrightnessPct, currentPct)
-        return Notification.Builder(this, CHANNEL_ID)
+        return Compat.notificationBuilder(this, CHANNEL_ID, NotificationManager.IMPORTANCE_LOW)
             .setSmallIcon(R.drawable.ic_notif_alarm)
             .setContentTitle(title)
             .setContentText(text)
             .setOngoing(true)
             .setProgress(100, currentPct, false)
-            .addAction(Notification.Action.Builder(null, lctx.getString(R.string.notif_action_cancel), cancelPi).build())
+            .addAction(Compat.action(lctx.getString(R.string.notif_action_cancel), cancelPi))
             .build()
     }
 

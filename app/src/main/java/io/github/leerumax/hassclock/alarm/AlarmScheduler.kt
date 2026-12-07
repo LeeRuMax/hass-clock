@@ -1,5 +1,6 @@
 package io.github.leerumax.hassclock.alarm
 
+import io.github.leerumax.hassclock.compat.Compat
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -335,9 +336,9 @@ object AlarmScheduler {
         )
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                Compat.setAllowWhileIdle(am, AlarmManager.RTC_WAKEUP, triggerMs, pi)
             } else {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                Compat.setExactAllowWhileIdle(am, AlarmManager.RTC_WAKEUP, triggerMs, pi)
             }
         }
     }

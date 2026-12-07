@@ -1,5 +1,6 @@
 package io.github.leerumax.hassclock.alarm
 
+import io.github.leerumax.hassclock.compat.Compat
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,7 +20,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.MediaStore
@@ -917,7 +917,7 @@ class AlarmService : Service() {
         }
         vibrator = v
         runCatching {
-            v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 500, 600, 900), 0))
+            Compat.vibrateWaveform(v, longArrayOf(0, 600, 500, 600, 900), 0)
         }
     }
 
@@ -932,7 +932,7 @@ class AlarmService : Service() {
         wifiLock = null
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        Compat.stopForegroundRemove(this)
         stopSelf()
     }
 
@@ -946,14 +946,14 @@ class AlarmService : Service() {
 
     private fun ensureChannel() {
         val lctx = LocaleHelper.localizedContext(this)
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val ch = NotificationChannel(CHANNEL_ID, lctx.getString(R.string.notif_channel_alarms), NotificationManager.IMPORTANCE_HIGH).apply {
-            setSound(null, null)
-            enableVibration(false)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            setBypassDnd(true)
+        Compat.createChannel(this) {
+            NotificationChannel(CHANNEL_ID, lctx.getString(R.string.notif_channel_alarms), NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setBypassDnd(true)
+            }
         }
-        nm.createNotificationChannel(ch)
     }
 
     private fun buildRingingNotification(alarm: Alarm): Notification {
@@ -986,19 +986,20 @@ class AlarmService : Service() {
         val title = alarm.label.ifBlank { alarm.formattedTime() }
         val subtitle = "${alarm.formattedTime()} • $activeSpeakerInfo"
 
-        val b = Notification.Builder(this, CHANNEL_ID)
+        val b = Compat.notificationBuilder(this, CHANNEL_ID, NotificationManager.IMPORTANCE_HIGH)
             .setSmallIcon(R.drawable.ic_notif_alarm)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setCategory(Notification.CATEGORY_ALARM)
             .setOngoing(true)
             .setFullScreenIntent(fullPi, true)
             .setContentIntent(fullPi)
-            .addAction(Notification.Action.Builder(null, lctx.getString(R.string.common_stop), dismissPi).build())
+            .addAction(Compat.action(lctx.getString(R.string.common_stop), dismissPi))
 
         if (alarm.snoozeEnabled) {
             b.addAction(
-                Notification.Action.Builder(null, lctx.getString(R.string.notif_action_snooze_min, alarm.snoozeMinutes), snoozePi).build()
+                Compat.action(lctx.getString(R.string.notif_action_snooze_min, alarm.snoozeMinutes), snoozePi)
             )
         }
         return b.build()

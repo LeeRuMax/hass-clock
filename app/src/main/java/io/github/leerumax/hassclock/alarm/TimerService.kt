@@ -1,5 +1,6 @@
 package io.github.leerumax.hassclock.alarm
 
+import io.github.leerumax.hassclock.compat.Compat
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -125,7 +126,7 @@ class TimerService : Service() {
             }
 
             if (!anyRunning && !anyRinging) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                Compat.stopForegroundRemove(this@TimerService)
                 stopSelf()
                 return
             }
@@ -257,18 +258,17 @@ class TimerService : Service() {
 
     private fun ensureChannels() {
         val lctx = LocaleHelper.localizedContext(this)
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(
+        Compat.createChannel(this) {
             NotificationChannel(CHANNEL_RUNNING, lctx.getString(R.string.notif_channel_timers_running), NotificationManager.IMPORTANCE_LOW).apply {
                 setSound(null, null)
             }
-        )
-        nm.createNotificationChannel(
+        }
+        Compat.createChannel(this) {
             NotificationChannel(CHANNEL_RINGING, lctx.getString(R.string.notif_channel_timers_ringing), NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(null, null)
                 setBypassDnd(true)
             }
-        )
+        }
     }
 
     private fun buildNotification(timers: List<TimerItem>, now: Long, ringing: Boolean): Notification {
@@ -282,8 +282,12 @@ class TimerService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val ch = if (ringing) CHANNEL_RINGING else CHANNEL_RUNNING
-        val b = Notification.Builder(this, ch)
+        val b = Compat.notificationBuilder(
+            this, ch,
+            if (ringing) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_LOW,
+        )
             .setSmallIcon(R.drawable.ic_notif_alarm)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setContentIntent(openPi)
 
@@ -308,8 +312,8 @@ class TimerService : Service() {
             b.setContentTitle(done?.label?.ifBlank { fallbackTitle } ?: fallbackTitle)
                 .setContentText(detail)
                 .setCategory(Notification.CATEGORY_ALARM)
-                .addAction(Notification.Action.Builder(null, lctx.getString(R.string.common_stop), stopPi).build())
-                .addAction(Notification.Action.Builder(null, lctx.getString(R.string.notif_action_add_min), addPi).build())
+                .addAction(Compat.action(lctx.getString(R.string.common_stop), stopPi))
+                .addAction(Compat.action(lctx.getString(R.string.notif_action_add_min), addPi))
         } else {
             val soonest = timers.filter { it.running }.minByOrNull { it.endEpochMs }
             val remSec = ((soonest?.currentRemainingMs(now) ?: 0L) + 999L) / 1000L
@@ -331,7 +335,7 @@ class TimerService : Service() {
             val appCtx = context.applicationContext
             val timers = ClockStore.get(appCtx).current.timers
             if (timers.any { it.running || it.ringing }) {
-                appCtx.startForegroundService(Intent(appCtx, TimerService::class.java).apply { action = ACTION_SYNC })
+                Compat.startForegroundService(appCtx, Intent(appCtx, TimerService::class.java).apply { action = ACTION_SYNC })
             } else {
                 appCtx.stopService(Intent(appCtx, TimerService::class.java))
             }

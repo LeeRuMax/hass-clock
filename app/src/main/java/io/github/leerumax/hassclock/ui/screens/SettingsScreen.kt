@@ -933,12 +933,15 @@ fun SettingsDialog(
                             }
                         },
                     )
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline)
-                    PermissionRow(
-                        title = stringResource(R.string.settings_perm_dnd_sleep),
-                        granted = dndOk,
-                        onClick = { SleepModeController.openNotificationPolicySettings(ctx) },
-                    )
+                    // API 22: no app-level DND access exists, so there is nothing to grant.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline)
+                        PermissionRow(
+                            title = stringResource(R.string.settings_perm_dnd_sleep),
+                            granted = dndOk,
+                            onClick = { SleepModeController.openNotificationPolicySettings(ctx) },
+                        )
+                    }
                 }
 
                 // Footer

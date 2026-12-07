@@ -1,5 +1,6 @@
 package io.github.leerumax.hassclock.sleep
 
+import io.github.leerumax.hassclock.compat.Compat
 import android.app.AutomaticZenRule
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -54,16 +55,13 @@ object SleepModeController {
         return cfg.sleepModeActiveNow || (cfg.samsungRoutineBridge && isSamsungSleepModeActive(context))
     }
 
-    fun hasNotificationPolicyAccess(context: Context): Boolean {
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        return nm.isNotificationPolicyAccessGranted
-    }
+    fun hasNotificationPolicyAccess(context: Context): Boolean = Compat.hasNotificationPolicyAccess(context)
 
     /** Turns off Android Do Not Disturb immediately when an alarm rings (works offline & without HA). */
     fun disableDndOnAlarm(context: Context): Boolean {
         return runCatching {
+            if (!Compat.hasNotificationPolicyAccess(context)) return false
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (!nm.isNotificationPolicyAccessGranted) return false
             if (nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
                 nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
             }
@@ -72,10 +70,16 @@ object SleepModeController {
     }
 
     fun openNotificationPolicySettings(context: Context) {
-        val i = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+        // API 22 has no per-app DND access screen: fall back to the Sound & notification settings.
+        val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS
+        } else {
+            Settings.ACTION_SOUND_SETTINGS
+        }
+        val i = Intent(action).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(i)
+        runCatching { context.startActivity(i) }
     }
 
     fun isSamsungRoutinesInstalled(context: Context): Boolean {
@@ -152,8 +156,8 @@ object SleepModeController {
     }
 
     private fun applyAndroidBedtimeMode(context: Context, cfg: BedtimeConfig, enable: Boolean) {
+        if (!Compat.hasNotificationPolicyAccess(context)) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (!nm.isNotificationPolicyAccessGranted) return
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) { // Android 15+ (API 35+)
             runCatching {
@@ -231,17 +235,18 @@ object SleepModeController {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         // IMPORTANCE_DEFAULT with sound=null & vibration=false keeps the notification completely silent
         // while ensuring Samsung Modes & Routines reliably receives the "Notification received" trigger.
-        val ch = NotificationChannel(
-            ROUTINE_CHANNEL_ID,
-            lctx.getString(R.string.sleep_samsung_channel_name),
-            NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply {
-            setSound(null, null)
-            enableVibration(false)
-            setShowBadge(false)
-            description = lctx.getString(R.string.sleep_samsung_channel_desc)
+        Compat.createChannel(context) {
+            NotificationChannel(
+                ROUTINE_CHANNEL_ID,
+                lctx.getString(R.string.sleep_samsung_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+                description = lctx.getString(R.string.sleep_samsung_channel_desc)
+            }
         }
-        nm.createNotificationChannel(ch)
 
         val pi = PendingIntent.getActivity(
             context,
@@ -256,15 +261,16 @@ object SleepModeController {
             if (enable) R.string.sleep_samsung_bedtime_started else R.string.sleep_samsung_wakeup
         )
 
-        val notif = android.app.Notification.Builder(context, ROUTINE_CHANNEL_ID)
+        val builder = Compat.notificationBuilder(context, ROUTINE_CHANNEL_ID, NotificationManager.IMPORTANCE_DEFAULT)
             .setSmallIcon(R.drawable.ic_notif_alarm)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(pi)
             .setOnlyAlertOnce(false)
             .setAutoCancel(true)
-            .setTimeoutAfter(8_000L)
-            .build()
+        // setTimeoutAfter is API 26. Pre-Oreo, the notification simply stays until auto-cancel/next post.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter(8_000L)
+        val notif = builder.build()
 
         runCatching {
             nm.cancel(ROUTINE_NOTIF_ID)

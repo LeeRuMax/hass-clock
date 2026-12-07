@@ -19,8 +19,8 @@ import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.alarm.AlarmReceiver
 import io.github.leerumax.hassclock.alarm.AlarmScheduler
 import io.github.leerumax.hassclock.data.ClockStore
+import io.github.leerumax.hassclock.util.LocaleHelper
 import java.time.ZonedDateTime
-import java.util.Locale
 
 object ClockWidgets {
 
@@ -157,7 +157,10 @@ object ClockWidgets {
         if (next != null) {
             views.setViewVisibility(R.id.widget_alarm_row, View.VISIBLE)
             views.setImageViewResource(R.id.widget_alarm_icon, pal.alarmIconRes)
-            views.setTextViewText(R.id.widget_alarm_text, AlarmScheduler.formatWidgetAlarmLabel(next.triggerMillis))
+            views.setTextViewText(
+                R.id.widget_alarm_text,
+                AlarmScheduler.formatWidgetAlarmLabel(next.triggerMillis, LocaleHelper.activeLocale(context)),
+            )
             views.setTextColor(R.id.widget_alarm_text, if (accentAlarmText) pal.accentText else pal.secondaryText)
         } else {
             views.setViewVisibility(R.id.widget_alarm_row, View.GONE)
@@ -220,8 +223,8 @@ object ClockWidgets {
     }
 
     private fun buildAlarmCard(context: Context, widgetId: Int, cfg: WidgetConfig): RemoteViews {
+        val lctx = LocaleHelper.localizedContext(context)
         val pal = paletteFor(cfg.style)
-        val dutch = Locale.getDefault().language == "nl"
         val views = RemoteViews(context.packageName, R.layout.widget_alarm)
         views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context, 0, 8104))
         views.setInt(R.id.widget_card, "setBackgroundResource", pal.cardBgRes)
@@ -232,7 +235,7 @@ object ClockWidgets {
             ?: alarms.firstOrNull()
 
         if (target == null) {
-            views.setTextViewText(R.id.widget_alarm_name, if (dutch) "Geen wekker" else "No alarm")
+            views.setTextViewText(R.id.widget_alarm_name, lctx.getString(R.string.widget_no_alarm))
             views.setTextViewText(R.id.widget_alarm_big_time, "--:--")
             views.setTextViewText(R.id.widget_alarm_days, "")
             views.setTextColor(R.id.widget_alarm_name, pal.mutedText)
@@ -241,10 +244,10 @@ object ClockWidgets {
             return views
         }
 
-        val name = target.label.ifBlank { if (dutch) "Wekker" else "Alarm" }
+        val name = target.label.ifBlank { lctx.getString(R.string.alarm_single) }
         views.setTextViewText(R.id.widget_alarm_name, name)
         views.setTextViewText(R.id.widget_alarm_big_time, target.formattedTime())
-        views.setTextViewText(R.id.widget_alarm_days, WidgetFormatters.formatRepeatDaysStrip(target.repeatDays, dutch))
+        views.setTextViewText(R.id.widget_alarm_days, WidgetFormatters.formatRepeatDaysStrip(lctx, target.repeatDays))
 
         views.setTextColor(R.id.widget_alarm_name, pal.mutedText)
         views.setTextColor(R.id.widget_alarm_big_time, if (target.enabled) pal.primaryText else pal.mutedText)
@@ -274,8 +277,8 @@ object ClockWidgets {
     }
 
     private fun buildCompact(context: Context, cfg: WidgetConfig): RemoteViews {
+        val lctx = LocaleHelper.localizedContext(context)
         val pal = paletteFor(cfg.style)
-        val dutch = Locale.getDefault().language == "nl"
         val sleepOn = ClockStore.get(context).current.bedtime.sleepModeActiveNow
         val views = RemoteViews(context.packageName, R.layout.widget_compact)
         views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context, 0, 8105))
@@ -295,12 +298,7 @@ object ClockWidgets {
 
         bindNextAlarmRow(context, views, pal, accentAlarmText = true)
 
-        val label = when {
-            sleepOn && dutch -> "Slaap: Aan"
-            sleepOn -> "Sleep: On"
-            dutch -> "Slaapstand"
-            else -> "Sleep"
-        }
+        val label = lctx.getString(if (sleepOn) R.string.widget_sleep_on else R.string.sleep_short)
         views.setTextViewText(R.id.widget_sleep_btn, label)
         val chipBg = when {
             sleepOn -> R.drawable.widget_chip_bg_active
@@ -323,8 +321,8 @@ object ClockWidgets {
     }
 
     private fun buildWorld(context: Context, cfg: WidgetConfig): RemoteViews {
+        val lctx = LocaleHelper.localizedContext(context)
         val pal = paletteFor(cfg.style)
-        val dutch = Locale.getDefault().language == "nl"
         val now = ZonedDateTime.now()
         val (c1, c2) = WidgetFormatters.resolveDualCities(cfg, ClockStore.get(context).current.worldCities)
 
@@ -344,7 +342,7 @@ object ClockWidgets {
         views.setCharSequence(R.id.widget_world_time_1, "setFormat12Hour", fmt12)
         views.setTextViewTextSize(R.id.widget_world_time_1, TypedValue.COMPLEX_UNIT_SP, sizeSp)
         views.setTextColor(R.id.widget_world_time_1, pal.primaryText)
-        views.setTextViewText(R.id.widget_world_sub_1, WidgetFormatters.formatZoneOffset(c1.zoneId, now, dutch))
+        views.setTextViewText(R.id.widget_world_sub_1, WidgetFormatters.formatZoneOffset(lctx, c1.zoneId, now))
         views.setTextColor(R.id.widget_world_sub_1, pal.mutedText)
 
         views.setTextViewText(R.id.widget_world_city_2, c2.cityName)
@@ -354,15 +352,15 @@ object ClockWidgets {
         views.setCharSequence(R.id.widget_world_time_2, "setFormat12Hour", fmt12)
         views.setTextViewTextSize(R.id.widget_world_time_2, TypedValue.COMPLEX_UNIT_SP, sizeSp)
         views.setTextColor(R.id.widget_world_time_2, pal.primaryText)
-        views.setTextViewText(R.id.widget_world_sub_2, WidgetFormatters.formatZoneOffset(c2.zoneId, now, dutch))
+        views.setTextViewText(R.id.widget_world_sub_2, WidgetFormatters.formatZoneOffset(lctx, c2.zoneId, now))
         views.setTextColor(R.id.widget_world_sub_2, pal.mutedText)
 
         return views
     }
 
     private fun buildDualAnalog(context: Context, cfg: WidgetConfig): RemoteViews {
+        val lctx = LocaleHelper.localizedContext(context)
         val pal = paletteFor(cfg.style)
-        val dutch = Locale.getDefault().language == "nl"
         val now = ZonedDateTime.now()
         val (c1, c2) = WidgetFormatters.resolveDualCities(cfg, ClockStore.get(context).current.worldCities)
 
@@ -373,12 +371,12 @@ object ClockWidgets {
 
         views.setTextViewText(R.id.widget_dual_city_1, c1.cityName)
         views.setTextColor(R.id.widget_dual_city_1, pal.primaryText)
-        views.setTextViewText(R.id.widget_dual_sub_1, WidgetFormatters.formatZoneOffset(c1.zoneId, now, dutch))
+        views.setTextViewText(R.id.widget_dual_sub_1, WidgetFormatters.formatZoneOffset(lctx, c1.zoneId, now))
         views.setTextColor(R.id.widget_dual_sub_1, pal.mutedText)
 
         views.setTextViewText(R.id.widget_dual_city_2, c2.cityName)
         views.setTextColor(R.id.widget_dual_city_2, pal.primaryText)
-        views.setTextViewText(R.id.widget_dual_sub_2, WidgetFormatters.formatZoneOffset(c2.zoneId, now, dutch))
+        views.setTextViewText(R.id.widget_dual_sub_2, WidgetFormatters.formatZoneOffset(lctx, c2.zoneId, now))
         views.setTextColor(R.id.widget_dual_sub_2, pal.mutedText)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -405,6 +403,7 @@ object ClockWidgets {
     }
 
     private fun buildStopwatch(context: Context, cfg: WidgetConfig): RemoteViews {
+        val lctx = LocaleHelper.localizedContext(context)
         val pal = paletteFor(cfg.style)
         val sw = WidgetPrefs.getStopwatch(context)
         val nowElapsed = SystemClock.elapsedRealtime()
@@ -412,6 +411,7 @@ object ClockWidgets {
         val views = RemoteViews(context.packageName, R.layout.widget_stopwatch)
         views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context, 3, 8108))
         views.setInt(R.id.widget_card, "setBackgroundResource", pal.cardBgRes)
+        views.setTextViewText(R.id.widget_sw_title, lctx.getString(R.string.widget_stopwatch_label))
         views.setTextColor(R.id.widget_sw_title, pal.mutedText)
         views.setTextColor(R.id.widget_sw_chrono, pal.primaryText)
         views.setChronometer(R.id.widget_sw_chrono, sw.chronometerBase(nowElapsed), null, sw.running)

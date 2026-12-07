@@ -4,7 +4,21 @@ A local-first Android alarm clock built for Home Assistant.
 
 HassClock combines everyday alarm, timer, world clock, stopwatch, and bedtime tools with native Home Assistant control. It talks directly to your Home Assistant instance over your local network (with an optional external URL for away-from-home music and state checks), with no cloud relay, no analytics, and no Node-RED required.
 
+> **Companion Home Assistant Integration & Lovelace Card:** Want bidirectional alarm sync, native HA entities, a custom Lovelace dashboard card, and Home Assistant Voice Assist control (`"Set my alarm to 07:00"`)? Pair HassClock with the optional **[HassClock Home Assistant Integration (HACS / Marketplace)](https://github.com/LeeRuMax/hass-clock-integration)**.
+>
+> **100% Backwards-Compatible:** The HA integration is completely optional. All standalone and direct features (direct HA REST/WebSocket control, Music Assistant, direct Spotify, wake-up lights, `input_datetime` / webhook sync, physical buttons, NFC, bedtime, and widgets) continue to work out of the box with zero custom components installed on Home Assistant.
+
 > Note: This app is a vibecoded (AI-assisted) personal project built for daily use and shared under the MIT license. The code is open for anyone to inspect, build from source, fork, or improve via pull requests.
+
+## How HassClock Works
+
+Choose the setup that fits your home — every mode is first-class and you can upgrade or switch at any time:
+
+| Mode | What You Need | What You Get |
+| :--- | :--- | :--- |
+| **Android App Standalone** | This Android app (optional HA Long-Lived Access Token) | Full local alarm clock, timers, world clock, stopwatch, bedtime ZenRule, 8 home-screen widgets, local DND-off on alarm, plus direct HA speakers, Music Assistant, direct Spotify, wake-up lights, auto-skip helpers, physical HA buttons, NFC dismiss, and `input_datetime` / webhook sync. **Zero HA custom integration required.** |
+| **HA Integration Standalone** | [HassClock HA Integration](https://github.com/LeeRuMax/hass-clock-integration) (HACS) | Server-side HA alarm entities, custom Lovelace card, Home Assistant Voice Assist intents, and HA automations — even without the Android app. |
+| **App + HA Integration Paired (Recommended)** | This Android app + [HassClock HA Integration](https://github.com/LeeRuMax/hass-clock-integration) | Everything above **plus bidirectional sync (`protocol: 1`)** over a Companion Webhook: edit, toggle, skip, snooze, or dismiss phone alarms from the Lovelace card or HA Voice Assist, while keeping reliable on-phone fallback ringing, NFC dismiss, local DND-off, and bedtime ZenRule. |
 
 ## Screenshots
 
@@ -21,6 +35,7 @@ HassClock combines everyday alarm, timer, world clock, stopwatch, and bedtime to
 - Direct Spotify integration via OAuth 2.0 PKCE (`hassclock://spotify-callback`) if you want Spotify without Music Assistant.
 - Room wake-up light: discovers your Home Assistant areas and `light.*` entities (filtering out speaker indicator LEDs) and ramps brightness with a 5-stop sunrise RGB curve for color lights (`#ff0000` to `#ffa700`) and a toggleable warm-to-cool Kelvin range (`1800–6500 K`, clamped per bulb) for tunable white lights over 5 to 30 minutes before the alarm.
 - Trigger Home Assistant `scene.*`, `script.*`, or `input_boolean.*` actions when an alarm rings or is dismissed.
+- Optional automatic local Android Do Not Disturb off when an alarm rings (works offline and without Home Assistant).
 - 5-second audio and speaker preview button inside the alarm editor.
 
 ### Smart skip, home presence, NFC, and physical buttons
@@ -29,19 +44,19 @@ HassClock combines everyday alarm, timer, world clock, stopwatch, and bedtime to
 - Home presence guard (`person.*` and local LAN reachability check): keeps wake-up lights, home speakers, and home routines from firing while you are away. Away from home, the app can stream Music Assistant radio stations directly on your phone (`STREAM_ALARM`), open Spotify on your phone, or fall back to the phone alarm ringtone.
 - Physical Home Assistant button control for snooze, short 5-minute snooze, dismiss, and ringing timers. Opens a lightweight WebSocket connection to `/api/websocket` only while an alarm or timer is actively ringing (zero idle background drain). Works with HA `event.*` entities (Zigbee2MQTT v2, ZHA, Matter, Hue, Voice PE, ESPHome), `input_button.*`, `sensor.*_action`, and a custom `hassclock_alarm_action` HA event.
 - NFC tag dismiss challenge: scan any NFC tag in the alarm editor to require tapping that tag to turn off the alarm. Includes a 5-second press-and-hold emergency stop so you are never stuck when traveling without the tag.
-- Direct next-alarm sync to any Home Assistant `input_datetime.*` helper and/or custom webhook.
+- Direct next-alarm sync to any Home Assistant `input_datetime.*` helper and/or custom webhook, plus bidirectional `protocol: 1` Companion Webhook sync when paired with [HassClock HA Integration](https://github.com/LeeRuMax/hass-clock-integration).
 
-### Timers, world clock, stopwatch, bedtime, and widgets
+### Timers, world clock, stopwatch, bedtime, widgets, and languages
 - Multiple countdown timers with optional Home Assistant voice announcements via Assist Satellite (`assist_satellite.announce`), HA TTS (`tts.speak`, with optional room-presence sensor such as Bermuda or ESPresense), or a local webhook.
 - World clock with searchable cities and timezone offsets, plus a persistent stopwatch with lap and split times synced with the stopwatch widget.
 - Bedtime and sleep mode with a 24-hour circular schedule slider, Android 15+ native Bedtime ZenRule (`AutomaticZenRule` + `ZenDeviceEffects` for DND, grayscale, dark mode, dim wallpaper, and AOD suppression), a silent notification bridge for Samsung Modes & Routines, and optional HA bedtime/wake actions.
 - 8 home screen widgets matching Google Clock and Samsung Clock layouts: Digital pill (2x2), Stacked (2x2), Analog (2x2), Alarm toggle card (4x1), Clock bar + Sleep toggle (4x1), Dual digital / World clock (4x2), Dual analog day/night (4x2), and interactive Stopwatch (2x2), all with live widget picker previews and customizable styles.
 - JSON backup and restore via Android's document picker (tokens are excluded by default unless you opt in).
-- English and Dutch UI, following Home Assistant's dark and light design tokens.
+- **5 supported languages:** English (default), Nederlands (Dutch), Deutsch (German), Français (French), and Español (Spanish) across all screens, dialogs, notifications, and widgets. Supports **Android 13+ Per-App Language** (`Settings -> Apps -> HassClock -> Language`) as well as an **in-app Language picker** (`Settings -> Clock & alarm -> Language`) on every supported Android version (API 26–36), styled with Home Assistant's dark and light design tokens.
 
 ## Installation
 
-Requires Android 10 (API 29) or newer.
+Requires Android 8.0 (API 26) or newer.
 
 > **iOS?** HassClock is currently Android-only because the author does not have an Apple Developer account. Because the app talks directly to standard Home Assistant REST and WebSocket APIs, an iOS port is very doable, and anyone with an Apple Developer account is welcome to fork the project or build an iOS version.
 
@@ -55,10 +70,16 @@ Download the latest `hass-clock-v*.apk` from [GitHub Releases](https://github.co
 
 ## Home Assistant setup
 
-1. In Home Assistant, go to your profile -> **Security** -> **Long-Lived Access Tokens** and create a token for HassClock.
+### Direct setup (no custom HA integration needed)
+1. In Home Assistant, go to your profile -> **Security** -> **Long-Lived Access Tokens** and create a token for HassClock (works with both admin and non-admin HA users).
 2. Open HassClock -> **Settings** -> **Home Assistant**, enter your local URL (or tap **Scan** to discover it via mDNS) and paste the token.
 3. Tap **Sync**. HassClock automatically discovers your areas, lights, speakers, Music Assistant players, routines, persons, buttons, condition helpers, and `input_datetime` entities, and fills in your external URL from HA if configured.
 4. Features that do not apply to your setup (for example, if you do not run Music Assistant or have no Assist Satellites) stay out of the way automatically.
+
+### Optional: Pair with the HassClock Home Assistant Integration (bidirectional + Lovelace card + HA Voice)
+1. Install **[HassClock Integration](https://github.com/LeeRuMax/hass-clock-integration)** via HACS / Home Assistant Marketplace and copy the Companion Webhook URL (or webhook ID) it provides.
+2. Paste that webhook URL/ID into HassClock -> **Settings** -> **Next alarm to HA** -> **Webhook URL**.
+3. HassClock automatically exchanges bidirectional `protocol: 1` payloads so changes made from the Lovelace card or HA Voice Assist sync directly to your phone's alarms, while your phone pushes alarm changes, ringing, snooze, dismiss, and bedtime status back to Home Assistant.
 
 ### Optional: Physical Zigbee buttons
 - **Zigbee2MQTT v2:** enable `homeassistant.experimental_event_entities: true` in Zigbee2MQTT, restart Z2M, and tap **Sync** in HassClock. Your buttons appear under **Settings -> Physical HA button** with separate actions for single press, double press, and long press.

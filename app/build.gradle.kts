@@ -31,8 +31,8 @@ android {
         applicationId = "io.github.leerumax.hassclock"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.5.5"
+        versionCode = 14
+        versionName = "0.6.0"
 
         buildConfigField("String", "DEFAULT_HA_URL", defaultField("haUrl"))
         buildConfigField("String", "DEFAULT_HA_FALLBACK_URL", defaultField("haFallbackUrl"))
@@ -66,6 +66,14 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    bundle {
+        language {
+            // Keep all 5 languages in the base APK so the in-app Language picker works
+            // immediately on Google Play installs without Play Core dynamic downloads.
+            enableSplit = false
+        }
     }
 
     compileOptions {

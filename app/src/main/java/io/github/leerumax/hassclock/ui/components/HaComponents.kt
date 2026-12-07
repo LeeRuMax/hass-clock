@@ -23,11 +23,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.leerumax.hassclock.ui.theme.tr
+import io.github.leerumax.hassclock.R
 import kotlin.math.roundToInt
 
 /**
@@ -370,15 +371,15 @@ fun HaTimeStepper(
         val pickerState = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = true)
         AlertDialog(
             onDismissRequest = { showDial = false },
-            title = { Text(tr("Set time", "Tijd instellen")) },
+            title = { Text(stringResource(R.string.common_set_time)) },
             text = { TimePicker(state = pickerState) },
             confirmButton = {
                 Button(onClick = { onChange(pickerState.hour, pickerState.minute); showDial = false }) {
-                    Text("OK")
+                    Text(stringResource(R.string.common_ok))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDial = false }) { Text(tr("Cancel", "Annuleren")) }
+                TextButton(onClick = { showDial = false }) { Text(stringResource(R.string.common_cancel)) }
             },
         )
     }
@@ -432,7 +433,7 @@ fun HaTopBar(
             modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back", "Terug"))
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
             }
             Text(
                 text = title,

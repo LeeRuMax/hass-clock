@@ -2,6 +2,17 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.6.0] - 2026-12-07
+
+- **Full 5-Language Internationalization:** Extracted all user-facing strings across every screen, dialog, activity, service, notification, home-screen widget, and widget picker preview into Android string resources for **English** (default fallback), **Nederlands (Dutch)**, **Deutsch (German)**, **Français (French)**, and **Español (Spanish)**, including locale-aware weekday labels, country names, date formatting, and pluralized relative time / voice announcements.
+- **Per-App Language Support (API 26–36):** Added Android 13+ per-app language metadata (`locales_config.xml` + `LocaleManager.applicationLocales`) and an in-app **Settings → Language** picker (*System default*, *English*, *Nederlands*, *Deutsch*, *Français*, *Español*) with full backwards-compatible `Context` wrapping for Android 8–12 and backup/restore persistence.
+- **Local Android DND-Off on Alarm:** Added a **Turn off Do Not Disturb on alarm** setting (enabled by default) that turns off Android Do Not Disturb when an alarm rings (when DND permission is granted), working reliably offline and without Home Assistant.
+- **Bidirectional Companion Webhook Protocol (`protocol: 1`):** Upgraded webhook sync to exchange full alarm lists, ringing/snooze/dismiss/bedtime status, and remote commands (`set_time`, `set_enabled`, `skip_next`, `create_alarm`, `delete_alarm`, `snooze`, `dismiss`) across local, fallback, and external HA URLs while keeping legacy `has_alarm` / `time` / `next_alarm` fields 100% backwards-compatible.
+- **Companion Home Assistant Integration Cross-Integration:** Seamless optional pairing with **[LeeRuMax/hass-clock-integration](https://github.com/LeeRuMax/hass-clock-integration)** (HACS / Marketplace integration, Lovelace card, and Home Assistant Voice Assist) while keeping all standalone/direct Android app features 100% backwards-compatible.
+- **Polish & Fixes (since v0.5.2):**
+  - Partial light selection indicators on collapsed rooms in the Wake-up Light picker.
+  - Fixed 5-second audio preview stop timing and direct Music Assistant routing for Spotify playback on MA speakers.
+
 ## v0.5.2
 
 - **Full non-admin Home Assistant user support:** When syncing with a non-admin Home Assistant user token (where `/api/template` returns `401 Unauthorized`), HassClock now automatically falls back to Home Assistant's non-admin WebSocket registries (`config/area_registry/list`, `config/device_registry/list`, `config/entity_registry/list`) so rooms, wake-up lights, and Music Assistant (including per-user Spotify provider filters) all discover and work identically for every family member.

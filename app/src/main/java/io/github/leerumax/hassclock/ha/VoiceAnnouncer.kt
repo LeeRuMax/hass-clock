@@ -1,8 +1,11 @@
 package io.github.leerumax.hassclock.ha
 
+import android.content.Context
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.model.HaConfig
 import io.github.leerumax.hassclock.model.VoiceAnnounceConfig
 import io.github.leerumax.hassclock.model.VoiceAnnounceMode
+import io.github.leerumax.hassclock.util.LocaleHelper
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -29,12 +32,22 @@ object VoiceAnnouncer {
 
     fun formatTimerMessage(label: String, durationText: String): String {
         val clean = label.trim()
-        val isGenericTime = clean.isEmpty() || clean == durationText || Regex("""^\d+\s*(s|sec|m|min|u|h)$""", RegexOption.IGNORE_CASE).matches(clean)
+        val isGenericTime = clean.isEmpty() || clean == durationText ||
+            Regex("""^\d+\s*(s|sec|sek|seg|m|min|u|h|std|uur)$""", RegexOption.IGNORE_CASE).matches(clean)
         return if (isGenericTime) {
             "Your $durationText timer is done."
         } else {
             "Your $clean timer is done."
         }
+    }
+
+    fun formatTimerMessage(context: Context, label: String, durationText: String): String {
+        val lctx = LocaleHelper.localizedContext(context)
+        val clean = label.trim()
+        val isGenericTime = clean.isEmpty() || clean == durationText ||
+            Regex("""^\d+\s*(s|sec|sek|seg|m|min|u|h|std|uur)$""", RegexOption.IGNORE_CASE).matches(clean)
+        val subject = if (isGenericTime) durationText else clean
+        return lctx.getString(R.string.voice_timer_done, subject)
     }
 
     fun announce(

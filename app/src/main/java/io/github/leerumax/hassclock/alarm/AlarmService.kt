@@ -34,7 +34,7 @@ import io.github.leerumax.hassclock.ha.PhoneAudioResolver
 import io.github.leerumax.hassclock.model.*
 import io.github.leerumax.hassclock.sleep.SleepModeController
 import io.github.leerumax.hassclock.spotify.SpotifyClient
-import java.util.Locale
+import io.github.leerumax.hassclock.util.LocaleHelper
 import java.util.concurrent.Executors
 
 class AlarmService : Service() {
@@ -81,7 +81,7 @@ class AlarmService : Service() {
         currentAlarm = alarm
         playingOnHaSpeaker = false
         playingSpotifyDeviceId = null
-        activeSpeakerInfo = alarm.speakerDisplayName(if (Locale.getDefault().language == "nl") "Telefoon" else "Phone")
+        activeSpeakerInfo = alarm.speakerDisplayName(LocaleHelper.localizedContext(this).getString(R.string.common_phone))
 
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock?.let { if (it.isHeld) it.release() }
@@ -361,8 +361,8 @@ class AlarmService : Service() {
         reasonOverride: String = "",
         resolvedSpotifyUri: String = "",
     ) {
-        val dutch = Locale.getDefault().language == "nl"
-        val tag = reasonOverride.ifBlank { if (dutch) "buitenshuis" else "away" }
+        val lctx = LocaleHelper.localizedContext(this)
+        val tag = reasonOverride.ifBlank { lctx.getString(R.string.alarm_away_tag) }
         val settings = store.current.settings
         if (settings.awayFallbackMode == AwayFallbackMode.MUSIC_PHONE_THEN_RINGTONE) {
             val spUri = resolvedSpotifyUri.ifBlank {
@@ -727,7 +727,10 @@ class AlarmService : Service() {
     private fun triggerLocalFallback(alarm: Alarm, reason: String) {
         handler.post {
             if (currentAlarm?.id != alarm.id) return@post
-            updateSpeakerBanner(alarm, "Phone ($reason)")
+            val lctx = LocaleHelper.localizedContext(this)
+            val phoneLabel = lctx.getString(R.string.common_phone)
+            val reasonText = if (reason == "fallback") lctx.getString(R.string.alarm_fallback_tag) else reason
+            updateSpeakerBanner(alarm, "$phoneLabel ($reasonText)")
             startLocalSound(alarm)
         }
     }
@@ -910,8 +913,9 @@ class AlarmService : Service() {
     }
 
     private fun ensureChannel() {
+        val lctx = LocaleHelper.localizedContext(this)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val ch = NotificationChannel(CHANNEL_ID, "Alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+        val ch = NotificationChannel(CHANNEL_ID, lctx.getString(R.string.notif_channel_alarms), NotificationManager.IMPORTANCE_HIGH).apply {
             setSound(null, null)
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -921,6 +925,7 @@ class AlarmService : Service() {
     }
 
     private fun buildRingingNotification(alarm: Alarm): Notification {
+        val lctx = LocaleHelper.localizedContext(this)
         val fullIntent = Intent(this, AlarmRingingActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarm.id)
@@ -957,10 +962,12 @@ class AlarmService : Service() {
             .setOngoing(true)
             .setFullScreenIntent(fullPi, true)
             .setContentIntent(fullPi)
-            .addAction(Notification.Action.Builder(null, "Stop", dismissPi).build())
+            .addAction(Notification.Action.Builder(null, lctx.getString(R.string.common_stop), dismissPi).build())
 
         if (alarm.snoozeEnabled) {
-            b.addAction(Notification.Action.Builder(null, "Snooze (${alarm.snoozeMinutes}m)", snoozePi).build())
+            b.addAction(
+                Notification.Action.Builder(null, lctx.getString(R.string.notif_action_snooze_min, alarm.snoozeMinutes), snoozePi).build()
+            )
         }
         return b.build()
     }

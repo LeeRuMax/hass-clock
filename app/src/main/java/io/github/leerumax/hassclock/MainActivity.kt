@@ -2,6 +2,7 @@ package io.github.leerumax.hassclock
 
 import android.Manifest
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
@@ -18,8 +19,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,7 +37,7 @@ import io.github.leerumax.hassclock.spotify.SpotifyClient
 import io.github.leerumax.hassclock.ui.components.HaIcons
 import io.github.leerumax.hassclock.ui.screens.*
 import io.github.leerumax.hassclock.ui.theme.HassClockTheme
-import io.github.leerumax.hassclock.ui.theme.tr
+import io.github.leerumax.hassclock.util.LocaleHelper
 import io.github.leerumax.hassclock.widget.ClockWidgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,6 +53,10 @@ class MainActivity : ComponentActivity() {
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* optional */ }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -143,7 +150,7 @@ class MainActivity : ComponentActivity() {
             if (!code.isNullOrBlank() && sp.pendingVerifier.isNotBlank() &&
                 (sp.pendingState.isBlank() || sp.pendingState == stateParam)
             ) {
-                Toast.makeText(this, tr("Connecting Spotify...", "Spotify verbinden..."), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.settings_spotify_connecting), Toast.LENGTH_SHORT).show()
                 bgExec.execute {
                     val res = SpotifyClient.exchangeCodeForToken(sp, code, sp.pendingVerifier)
                     if (res.ok && res.config != null) {
@@ -154,10 +161,7 @@ class MainActivity : ComponentActivity() {
                         runOnUiThread {
                             Toast.makeText(
                                 this,
-                                tr(
-                                    "Spotify connected (${res.config.userDisplayName})",
-                                    "Spotify gekoppeld (${res.config.userDisplayName})",
-                                ),
+                                getString(R.string.settings_spotify_connected_user, res.config.userDisplayName),
                                 Toast.LENGTH_LONG,
                             ).show()
                         }
@@ -223,8 +227,8 @@ private fun HassClockApp(
     val store = remember { ClockStore.get(ctx) }
     val state by store.state.collectAsState()
 
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
-    var showSettings by remember { mutableStateOf(false) }
+    var selectedTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<Pair<Alarm, Boolean>?>(null) }
 
     // Silent auto-sync on startup when preconfigured, stale (>6h), missing MA/v0.5 cache, or containing old indicator LEDs
@@ -296,11 +300,11 @@ private fun HassClockApp(
     }
 
     val tabs = listOf(
-        NavTab(0, HaIcons.Alarm, tr("Alarms", "Wekkers")),
-        NavTab(1, HaIcons.WorldClock, tr("Clock", "Klok")),
-        NavTab(2, HaIcons.Timer, tr("Timers", "Timers")),
-        NavTab(3, HaIcons.Stopwatch, tr("Stopwatch", "Stopwatch")),
-        NavTab(4, HaIcons.Bedtime, tr("Bedtime", "Bedtijd")),
+        NavTab(0, HaIcons.Alarm, stringResource(R.string.tab_alarms)),
+        NavTab(1, HaIcons.WorldClock, stringResource(R.string.tab_clock)),
+        NavTab(2, HaIcons.Timer, stringResource(R.string.tab_timers)),
+        NavTab(3, HaIcons.Stopwatch, stringResource(R.string.tab_stopwatch)),
+        NavTab(4, HaIcons.Bedtime, stringResource(R.string.tab_bedtime)),
     )
 
     Scaffold(

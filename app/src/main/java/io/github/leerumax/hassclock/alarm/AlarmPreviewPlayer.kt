@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HaClient
 import io.github.leerumax.hassclock.ha.PhoneAudioResolver
@@ -17,7 +18,7 @@ import io.github.leerumax.hassclock.model.ClockMath
 import io.github.leerumax.hassclock.model.SoundSource
 import io.github.leerumax.hassclock.model.SpeakerType
 import io.github.leerumax.hassclock.spotify.SpotifyClient
-import java.util.Locale
+import io.github.leerumax.hassclock.util.LocaleHelper
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
@@ -41,31 +42,33 @@ object AlarmPreviewPlayer {
         context: Context,
         alarm: Alarm,
         durationMs: Long = 5_000L,
-        onStateChanged: (playing: Boolean, status: String) -> Unit,
+        onStateChanged: (playing: Boolean, status: String, isWarning: Boolean) -> Unit,
     ) {
         stop(context)
         val myGen = sessionGen.incrementAndGet()
         val appCtx = context.applicationContext
+        val lctx = LocaleHelper.localizedContext(context)
         val store = ClockStore.get(appCtx)
         val haCfg = store.current.haConfig
         val spCfg = store.current.spotifyConfig
-        val nl = Locale.getDefault().language == "nl"
 
         var lastStatus = ""
-        fun emitStatus(msg: String) {
+        var lastWarning = false
+        fun emitStatus(msg: String, warning: Boolean = false) {
             if (sessionGen.get() != myGen) return
             lastStatus = msg
+            lastWarning = warning
             handler.post {
-                if (sessionGen.get() == myGen) onStateChanged(true, msg)
+                if (sessionGen.get() == myGen) onStateChanged(true, msg, warning)
             }
         }
 
-        onStateChanged(true, "")
+        onStateChanged(true, "", false)
 
         val stopTask = Runnable {
             if (sessionGen.get() != myGen) return@Runnable
             stop(appCtx)
-            onStateChanged(false, lastStatus)
+            onStateChanged(false, lastStatus, lastWarning)
         }
         autoStopRunnable = stopTask
         // Safety cap while network calls are in flight; rescheduled once playback actually starts.
@@ -103,7 +106,7 @@ object AlarmPreviewPlayer {
                     val uri = alarm.spotifyUri.trim()
 
                     if (entity.isBlank() || uri.isBlank() || !haCfg.isConfigured) {
-                        emitStatus(if (nl) "Fallback: speaker/media ontbreekt" else "Fallback: speaker or media missing")
+                        emitStatus(lctx.getString(R.string.preview_fallback_missing), warning = true)
                         if (armStopAfterStart(0L)) handler.post { playLocalPhoneTone(appCtx, alarm) }
                         return@execute
                     }
@@ -177,7 +180,7 @@ object AlarmPreviewPlayer {
                             }
                         }
                         val detail = res.errorMessage.ifBlank { "HTTP ${res.code}" }
-                        emitStatus("MA/HA: $detail")
+                        emitStatus("MA/HA: $detail", warning = true)
                         if (armStopAfterStart(0L)) handler.post { playLocalPhoneTone(appCtx, alarm) }
                     }
                 }
@@ -205,9 +208,8 @@ object AlarmPreviewPlayer {
                         activeSpotifyDev = devId
                         emitStatus("Spotify: ${alarm.spotifyDeviceName}")
                     } else {
-                        emitStatus(res?.error?.ifBlank {
-                            if (nl) "Spotify niet gekoppeld" else "Spotify not connected"
-                        } ?: if (nl) "Spotify niet gekoppeld" else "Spotify not connected")
+                        val notConn = lctx.getString(R.string.preview_spotify_not_connected)
+                        emitStatus(res?.error?.ifBlank { notConn } ?: notConn, warning = true)
                         if (armStopAfterStart(0L)) handler.post { playLocalPhoneTone(appCtx, alarm) }
                     }
                 }
@@ -220,11 +222,11 @@ object AlarmPreviewPlayer {
                                 if (sessionGen.get() != myGen) return@execute
                                 val spUri = ClockMath.toSpotifyAppUri(alarm.spotifyUri)
                                 if (spUri.isNotBlank() && spCfg.isConnected) {
-                                    if (tryPreviewOnPhoneSpotify(store, spUri, alarm, ::emitStatus, myGen, ::armStopAfterStart)) return@execute
+                                    if (tryPreviewOnPhoneSpotify(store, spUri, alarm, { m -> emitStatus(m) }, myGen, ::armStopAfterStart)) return@execute
                                 }
                                 val streamUrl = PhoneAudioResolver.resolveDirectStreamUrl(alarm.spotifyUri, alarm.spotifyTitle, alarm.spotifyMediaType)
                                 if (streamUrl != null) {
-                                    emitStatus(alarm.spotifyTitle.ifBlank { "Radio" })
+                                    emitStatus(alarm.spotifyTitle.ifBlank { lctx.getString(R.string.picker_radio) })
                                     if (armStopAfterStart(1_000L)) handler.post { playUrlOnPhone(appCtx, streamUrl, alarm) }
                                     return@execute
                                 }
@@ -232,11 +234,11 @@ object AlarmPreviewPlayer {
                                     val rescued = SpotifyClient.resolveUriByTitle(
                                         spCfg, alarm.spotifyTitle, alarm.spotifyMediaType, store.current.haCache.cachedPlaylists
                                     ) { u -> store.updateSpotifyConfig { u } }.orEmpty()
-                                    if (rescued.isNotBlank() && tryPreviewOnPhoneSpotify(store, rescued, alarm, ::emitStatus, myGen, ::armStopAfterStart)) {
+                                    if (rescued.isNotBlank() && tryPreviewOnPhoneSpotify(store, rescued, alarm, { m -> emitStatus(m) }, myGen, ::armStopAfterStart)) {
                                         return@execute
                                     }
                                 }
-                                emitStatus(if (nl) "Telefoon: stream niet beschikbaar" else "Phone: stream unavailable")
+                                emitStatus(lctx.getString(R.string.preview_phone_stream_unavailable), warning = true)
                                 if (armStopAfterStart(0L)) handler.post { playLocalPhoneTone(appCtx, alarm) }
                             }
                         } else {
@@ -253,13 +255,10 @@ object AlarmPreviewPlayer {
                                     spCfg, alarm.spotifyTitle, alarm.spotifyMediaType, store.current.haCache.cachedPlaylists
                                 ) { u -> store.updateSpotifyConfig { u } }.orEmpty()
                             }
-                            if (spUri.isNotBlank() && spCfg.isConnected && tryPreviewOnPhoneSpotify(store, spUri, alarm, ::emitStatus, myGen, ::armStopAfterStart)) {
+                            if (spUri.isNotBlank() && spCfg.isConnected && tryPreviewOnPhoneSpotify(store, spUri, alarm, { m -> emitStatus(m) }, myGen, ::armStopAfterStart)) {
                                 return@execute
                             }
-                            emitStatus(
-                                if (nl) "Open Spotify op telefoon of kies een actief apparaat"
-                                else "Open Spotify on phone or select an active device"
-                            )
+                            emitStatus(lctx.getString(R.string.preview_open_spotify_hint), warning = true)
                             if (armStopAfterStart(0L)) handler.post { playLocalPhoneTone(appCtx, alarm) }
                         }
                     }

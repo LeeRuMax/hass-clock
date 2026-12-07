@@ -17,7 +17,7 @@ import io.github.leerumax.hassclock.ha.HaClient
 import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.model.ClockMath
 import io.github.leerumax.hassclock.model.HaLight
-import java.util.Locale
+import io.github.leerumax.hassclock.util.LocaleHelper
 import java.util.concurrent.Executors
 
 /**
@@ -144,8 +144,9 @@ class WakeUpLightService : Service() {
     }
 
     private fun ensureChannel() {
+        val lctx = LocaleHelper.localizedContext(this)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val ch = NotificationChannel(CHANNEL_ID, "Wake-up Light", NotificationManager.IMPORTANCE_LOW).apply {
+        val ch = NotificationChannel(CHANNEL_ID, lctx.getString(R.string.notif_channel_wakeup), NotificationManager.IMPORTANCE_LOW).apply {
             setSound(null, null)
             enableVibration(false)
         }
@@ -153,25 +154,21 @@ class WakeUpLightService : Service() {
     }
 
     private fun buildNotification(alarm: Alarm, currentPct: Int): Notification {
+        val lctx = LocaleHelper.localizedContext(this)
         val cancelPi = PendingIntent.getBroadcast(
             this, 7201,
             Intent(this, AlarmReceiver::class.java).apply { action = AlarmScheduler.ACTION_CANCEL_WAKEUP },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val dutch = Locale.getDefault().language == "nl"
-        val title = if (dutch) "Wake-up Light (${alarm.formattedTime()})" else "Wake-up Light (${alarm.formattedTime()})"
-        val text = if (dutch) {
-            "Lampen naar ${alarm.wakeUpTargetBrightnessPct}% (nu $currentPct%)"
-        } else {
-            "Ramping lights to ${alarm.wakeUpTargetBrightnessPct}% (now $currentPct%)"
-        }
+        val title = lctx.getString(R.string.notif_wakeup_title, alarm.formattedTime())
+        val text = lctx.getString(R.string.notif_wakeup_progress, alarm.wakeUpTargetBrightnessPct, currentPct)
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_alarm)
             .setContentTitle(title)
             .setContentText(text)
             .setOngoing(true)
             .setProgress(100, currentPct, false)
-            .addAction(Notification.Action.Builder(null, if (dutch) "Stoppen" else "Cancel", cancelPi).build())
+            .addAction(Notification.Action.Builder(null, lctx.getString(R.string.notif_action_cancel), cancelPi).build())
             .build()
     }
 

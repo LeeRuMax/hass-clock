@@ -1,6 +1,7 @@
 package io.github.leerumax.hassclock.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,21 +15,29 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.model.WorldCity
 import io.github.leerumax.hassclock.ui.components.*
 import io.github.leerumax.hassclock.ui.theme.HaBlue
 import io.github.leerumax.hassclock.ui.theme.HassClockTheme
-import io.github.leerumax.hassclock.ui.theme.tr
+import io.github.leerumax.hassclock.util.LocaleHelper
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.Locale
 
 /**
  * Home Assistant style optional widget configuration screen (accessible via long-press -> Settings).
  */
 class WidgetConfigActivity : ComponentActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +84,7 @@ private fun WidgetConfigScreen(
     onCancel: () -> Unit,
     onSave: (WidgetConfig) -> Unit,
 ) {
+    val ctx = LocalContext.current
     val state by store.state.collectAsState()
     var cfg by remember { mutableStateOf(initial) }
     var pickingCitySlot by remember { mutableStateOf<Int?>(null) }
@@ -87,9 +97,9 @@ private fun WidgetConfigScreen(
         topBar = {
             Column(modifier = Modifier.statusBarsPadding()) {
                 HaTopBar(
-                    title = tr("Widget settings", "Widget-instellingen"),
+                    title = stringResource(R.string.widget_settings_title),
                     onBack = onCancel,
-                    actionLabel = tr("Save", "Opslaan"),
+                    actionLabel = stringResource(R.string.common_save),
                     onAction = { onSave(cfg) },
                 )
             }
@@ -105,13 +115,13 @@ private fun WidgetConfigScreen(
         ) {
             // Style selector
             HaCard {
-                HaSectionHeader(icon = HaIcons.Tune, title = tr("Appearance", "Uiterlijk"), iconTint = HaBlue)
+                HaSectionHeader(icon = HaIcons.Tune, title = stringResource(R.string.widget_appearance), iconTint = HaBlue)
                 Spacer(Modifier.height(10.dp))
                 if (kind == WidgetKind.ANALOG) {
                     HaSegmentedRow(
                         options = listOf(
-                            SegmentOption(WidgetStyle.HOME_ASSISTANT, tr("Dark", "Donker")),
-                            SegmentOption(WidgetStyle.LIGHT, tr("Light", "Licht")),
+                            SegmentOption(WidgetStyle.HOME_ASSISTANT, stringResource(R.string.widget_style_dark)),
+                            SegmentOption(WidgetStyle.LIGHT, stringResource(R.string.widget_style_light)),
                         ),
                         selected = if (cfg.style == WidgetStyle.LIGHT) WidgetStyle.LIGHT else WidgetStyle.HOME_ASSISTANT,
                         onSelect = { cfg = cfg.copy(style = it) },
@@ -121,8 +131,8 @@ private fun WidgetConfigScreen(
                         options = listOf(
                             SegmentOption(WidgetStyle.GOOGLE_PILL, "Google"),
                             SegmentOption(WidgetStyle.HOME_ASSISTANT, "HA"),
-                            SegmentOption(WidgetStyle.TRANSPARENT, tr("Clear", "Transp.")),
-                            SegmentOption(WidgetStyle.LIGHT, tr("Light", "Licht")),
+                            SegmentOption(WidgetStyle.TRANSPARENT, stringResource(R.string.widget_style_clear)),
+                            SegmentOption(WidgetStyle.LIGHT, stringResource(R.string.widget_style_light)),
                         ),
                         selected = cfg.style,
                         onSelect = { cfg = cfg.copy(style = it) },
@@ -134,7 +144,7 @@ private fun WidgetConfigScreen(
             if (kind == WidgetKind.DIGITAL || kind == WidgetKind.COMPACT || kind == WidgetKind.WORLD) {
                 HaCard {
                     HaSwitchRow(
-                        title = tr("Show seconds", "Seconden tonen"),
+                        title = stringResource(R.string.settings_show_seconds),
                         checked = cfg.showSeconds,
                         onCheckedChange = { cfg = cfg.copy(showSeconds = it) },
                     )
@@ -144,10 +154,10 @@ private fun WidgetConfigScreen(
             // Linked alarm picker (for Alarm toggle widget)
             if (kind == WidgetKind.ALARM) {
                 HaCard {
-                    HaSectionHeader(icon = HaIcons.Alarm, title = tr("Alarm", "Wekker"), iconTint = HaBlue)
+                    HaSectionHeader(icon = HaIcons.Alarm, title = stringResource(R.string.alarm_single), iconTint = HaBlue)
                     Spacer(Modifier.height(6.dp))
                     RadioOptionRow(
-                        title = tr("Next active alarm", "Volgende actieve wekker"),
+                        title = stringResource(R.string.widget_next_active_alarm),
                         subtitle = "",
                         selected = cfg.alarmId.isBlank(),
                         onClick = { cfg = cfg.copy(alarmId = "") },
@@ -155,8 +165,8 @@ private fun WidgetConfigScreen(
                     state.alarms.forEach { alarm ->
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         RadioOptionRow(
-                            title = "${alarm.formattedTime()}  ${alarm.label.ifBlank { tr("Alarm", "Wekker") }}",
-                            subtitle = WidgetFormatters.formatRepeatDaysStrip(alarm.repeatDays, java.util.Locale.getDefault().language == "nl"),
+                            title = "${alarm.formattedTime()}  ${alarm.label.ifBlank { stringResource(R.string.alarm_single) }}",
+                            subtitle = WidgetFormatters.formatRepeatDaysStrip(ctx, alarm.repeatDays),
                             selected = cfg.alarmId == alarm.id,
                             onClick = { cfg = cfg.copy(alarmId = alarm.id) },
                         )
@@ -167,12 +177,12 @@ private fun WidgetConfigScreen(
             // Dual city pickers (for World Digital and Dual Analog widgets)
             if (kind == WidgetKind.WORLD || kind == WidgetKind.DUAL_ANALOG) {
                 HaCard {
-                    HaSectionHeader(icon = HaIcons.WorldClock, title = tr("Cities", "Steden"), iconTint = HaBlue)
+                    HaSectionHeader(icon = HaIcons.WorldClock, title = stringResource(R.string.widget_cities), iconTint = HaBlue)
                     Spacer(Modifier.height(6.dp))
                     HaListTile(
                         icon = HaIcons.WorldClock,
                         iconTint = HaBlue,
-                        title = tr("City 1", "Stad 1"),
+                        title = stringResource(R.string.widget_city_1),
                         value = "${resolvedCities.first.cityName} (${resolvedCities.first.zoneId})",
                         onClick = { pickingCitySlot = 1 },
                     )
@@ -180,7 +190,7 @@ private fun WidgetConfigScreen(
                     HaListTile(
                         icon = HaIcons.WorldClock,
                         iconTint = HaBlue,
-                        title = tr("City 2", "Stad 2"),
+                        title = stringResource(R.string.widget_city_2),
                         value = "${resolvedCities.second.cityName} (${resolvedCities.second.zoneId})",
                         onClick = { pickingCitySlot = 2 },
                     )
@@ -235,35 +245,39 @@ private fun WidgetCityPickerDialog(
     onSelect: (WorldCity) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val ctx = LocalContext.current
+    val locale = remember(ctx) { LocaleHelper.activeLocale(ctx) }
+    val utcLabel = stringResource(R.string.world_universal_time)
     var query by remember { mutableStateOf("") }
-    val allZones = remember {
+    val allZones = remember(locale, utcLabel) {
+        fun country(iso: String) = Locale.Builder().setRegion(iso).build().getDisplayCountry(locale)
         val popular = listOf(
-            WorldCity("Europe/Amsterdam", "Amsterdam", "Netherlands"),
-            WorldCity("Europe/London", "London", "United Kingdom"),
-            WorldCity("Europe/Dublin", "Dublin", "Ireland"),
-            WorldCity("Europe/Brussels", "Brussels", "Belgium"),
-            WorldCity("Europe/Paris", "Paris", "France"),
-            WorldCity("Europe/Berlin", "Berlin", "Germany"),
-            WorldCity("Europe/Madrid", "Madrid", "Spain"),
-            WorldCity("Europe/Rome", "Rome", "Italy"),
-            WorldCity("Europe/Lisbon", "Lisbon", "Portugal"),
-            WorldCity("Europe/Zurich", "Zurich", "Switzerland"),
-            WorldCity("Europe/Athens", "Athens", "Greece"),
-            WorldCity("Europe/Stockholm", "Stockholm", "Sweden"),
-            WorldCity("America/New_York", "New York", "USA"),
-            WorldCity("America/Chicago", "Chicago", "USA"),
-            WorldCity("America/Los_Angeles", "Los Angeles", "USA"),
-            WorldCity("America/Toronto", "Toronto", "Canada"),
-            WorldCity("America/Curacao", "Curaçao", "Caribbean"),
-            WorldCity("Asia/Dubai", "Dubai", "UAE"),
-            WorldCity("Asia/Kolkata", "Mumbai / Delhi", "India"),
-            WorldCity("Asia/Bangkok", "Bangkok", "Thailand"),
-            WorldCity("Asia/Singapore", "Singapore", "Singapore"),
-            WorldCity("Asia/Tokyo", "Tokyo", "Japan"),
-            WorldCity("Asia/Seoul", "Seoul", "South Korea"),
-            WorldCity("Australia/Sydney", "Sydney", "Australia"),
-            WorldCity("Pacific/Auckland", "Auckland", "New Zealand"),
-            WorldCity("UTC", "UTC", "Universal Time"),
+            WorldCity("Europe/Amsterdam", "Amsterdam", country("NL")),
+            WorldCity("Europe/London", "London", country("GB")),
+            WorldCity("Europe/Dublin", "Dublin", country("IE")),
+            WorldCity("Europe/Brussels", "Brussels", country("BE")),
+            WorldCity("Europe/Paris", "Paris", country("FR")),
+            WorldCity("Europe/Berlin", "Berlin", country("DE")),
+            WorldCity("Europe/Madrid", "Madrid", country("ES")),
+            WorldCity("Europe/Rome", "Rome", country("IT")),
+            WorldCity("Europe/Lisbon", "Lisbon", country("PT")),
+            WorldCity("Europe/Zurich", "Zurich", country("CH")),
+            WorldCity("Europe/Athens", "Athens", country("GR")),
+            WorldCity("Europe/Stockholm", "Stockholm", country("SE")),
+            WorldCity("America/New_York", "New York", country("US")),
+            WorldCity("America/Chicago", "Chicago", country("US")),
+            WorldCity("America/Los_Angeles", "Los Angeles", country("US")),
+            WorldCity("America/Toronto", "Toronto", country("CA")),
+            WorldCity("America/Curacao", "Curaçao", country("CW")),
+            WorldCity("Asia/Dubai", "Dubai", country("AE")),
+            WorldCity("Asia/Kolkata", "Mumbai / Delhi", country("IN")),
+            WorldCity("Asia/Bangkok", "Bangkok", country("TH")),
+            WorldCity("Asia/Singapore", "Singapore", country("SG")),
+            WorldCity("Asia/Tokyo", "Tokyo", country("JP")),
+            WorldCity("Asia/Seoul", "Seoul", country("KR")),
+            WorldCity("Australia/Sydney", "Sydney", country("AU")),
+            WorldCity("Pacific/Auckland", "Auckland", country("NZ")),
+            WorldCity("UTC", "UTC", utcLabel),
         )
         val popIds = popular.map { it.zoneId }.toSet()
         val extra = ZoneId.getAvailableZoneIds()
@@ -274,7 +288,7 @@ private fun WidgetCityPickerDialog(
     }
 
     val q = query.trim()
-    val filtered = remember(q) {
+    val filtered = remember(q, allZones) {
         allZones.filter {
             q.isEmpty() ||
                 it.cityName.contains(q, true) ||
@@ -285,13 +299,13 @@ private fun WidgetCityPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Select city", "Kies stad")) },
+        title = { Text(stringResource(R.string.world_select_city)) },
         text = {
             Column(modifier = Modifier.heightIn(max = 400.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(tr("Search city...", "Zoek stad...")) },
+                    placeholder = { Text(stringResource(R.string.world_search_city)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -319,7 +333,7 @@ private fun WidgetCityPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Close", "Sluiten")) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
         },
     )
 }

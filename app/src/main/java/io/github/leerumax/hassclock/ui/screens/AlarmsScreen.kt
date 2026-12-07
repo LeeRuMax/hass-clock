@@ -18,10 +18,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.alarm.AlarmScheduler
 import io.github.leerumax.hassclock.data.ClockState
 import io.github.leerumax.hassclock.data.ClockStore
@@ -70,17 +73,17 @@ fun AlarmsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr("Alarms", "Wekkers"),
+                            text = stringResource(R.string.tab_alarms),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Medium,
                         )
                         val subtitle = if (nextAlarm != null) {
-                            tr(
-                                "Next in ${AlarmScheduler.formatTimeUntil(nextAlarm.triggerMillis, nowMs, false)}",
-                                "Volgende over ${AlarmScheduler.formatTimeUntil(nextAlarm.triggerMillis, nowMs, true)}",
+                            stringResource(
+                                R.string.alarms_next_in,
+                                AlarmScheduler.formatTimeUntil(ctx, nextAlarm.triggerMillis, nowMs),
                             )
                         } else {
-                            tr("No active alarms", "Geen actieve wekkers")
+                            stringResource(R.string.alarms_none_active)
                         }
                         Text(
                             text = subtitle,
@@ -91,7 +94,7 @@ fun AlarmsScreen(
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             Icons.Default.Settings,
-                            contentDescription = tr("Settings", "Instellingen"),
+                            contentDescription = stringResource(R.string.common_settings),
                             tint = if (state.haConfig.isConfigured) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -105,7 +108,7 @@ fun AlarmsScreen(
                             icon = HaIcons.HomeAssistant,
                             iconTint = HaBlue,
                             title = "Home Assistant",
-                            value = tr("Not connected", "Niet gekoppeld"),
+                            value = stringResource(R.string.common_not_connected),
                             onClick = onOpenSettings,
                         )
                     }
@@ -116,7 +119,7 @@ fun AlarmsScreen(
                 item {
                     HaSectionHeader(
                         icon = HaIcons.Bedtime,
-                        title = tr("Wake-up", "Wakker worden"),
+                        title = stringResource(R.string.alarms_section_wakeup),
                         iconTint = if (wakeAlarm.enabled) SunriseAmber else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -141,7 +144,7 @@ fun AlarmsScreen(
                 item {
                     HaSectionHeader(
                         icon = HaIcons.Alarm,
-                        title = tr("Alarms", "Overige wekkers"),
+                        title = stringResource(R.string.alarms_section_other),
                     )
                 }
                 items(otherAlarms, key = { it.id }) { alarm ->
@@ -171,10 +174,12 @@ fun AlarmsScreen(
                 .padding(18.dp)
                 .size(56.dp),
         ) {
-            Icon(Icons.Default.Add, contentDescription = tr("Add alarm", "Wekker toevoegen"), modifier = Modifier.size(26.dp))
+            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.alarms_add), modifier = Modifier.size(26.dp))
         }
     }
 }
+
+private val DEFAULT_WAKE_LABELS = setOf("wake up", "wakker worden", "aufwachen", "réveil", "despertar")
 
 private data class AlarmBadge(val icon: ImageVector, val text: String, val tint: Color)
 
@@ -189,6 +194,7 @@ private fun AlarmCard(
     onSkipNext: () -> Unit,
     onRestoreSkip: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     val isSkipped = alarm.enabled && alarm.skipUntilEpochMs > nowMs
     val borderColor = when {
         isSkipped -> SunriseAmber.copy(alpha = 0.65f)
@@ -201,9 +207,10 @@ private fun AlarmCard(
         else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
     }
 
-    val displayLabel = when {
-        alarm.label.equals("Wake up", ignoreCase = true) && isNl() -> "Wakker worden"
-        else -> alarm.label
+    val displayLabel = if (alarm.isBedtimeWakeAlarm && alarm.label.trim().lowercase() in DEFAULT_WAKE_LABELS) {
+        stringResource(R.string.default_wake_label)
+    } else {
+        alarm.label
     }
 
     Surface(
@@ -215,7 +222,7 @@ private fun AlarmCard(
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = AlarmScheduler.formatDaysSummary(alarm.repeatDays, isNl()),
+                    text = AlarmScheduler.formatDaysSummary(ctx, alarm.repeatDays),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isSkipped) SunriseAmber else if (alarm.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Medium,
@@ -250,6 +257,15 @@ private fun AlarmCard(
                 )
             }
 
+            val phoneLabel = stringResource(R.string.common_phone)
+            val selectLightsLabel = stringResource(R.string.alarms_select_lights)
+            val lightCount = if (alarm.wakeUpLightEnabled) {
+                state.haCache.resolveLights(alarm.wakeUpAreaIds, alarm.wakeUpLightEntityIds).size
+            } else 0
+            val lightsCountText = if (lightCount > 0) pluralStringResource(R.plurals.count_lights, lightCount, lightCount) else ""
+            val rCount = alarm.haActionsOnRing.size + alarm.haActionsOnDismiss.size
+            val actionsCountText = if (rCount > 0) pluralStringResource(R.plurals.count_actions, rCount, rCount) else ""
+
             val badges = buildList {
                 when (alarm.speakerType) {
                     SpeakerType.SPOTIFY_CONNECT -> add(
@@ -259,7 +275,7 @@ private fun AlarmCard(
                         AlarmBadge(HaIcons.Speaker, alarm.haSpeakerName.ifBlank { alarm.haSpeakerEntityId }, HaBlue)
                     )
                     SpeakerType.PHONE -> add(
-                        AlarmBadge(HaIcons.Phone, tr("Phone", "Telefoon"), MaterialTheme.colorScheme.onSurfaceVariant)
+                        AlarmBadge(HaIcons.Phone, phoneLabel, MaterialTheme.colorScheme.onSurfaceVariant)
                     )
                 }
                 if (alarm.soundSource == SoundSource.MUSIC_ASSISTANT && alarm.spotifyTitle.isNotBlank()) {
@@ -269,18 +285,16 @@ private fun AlarmCard(
                     add(AlarmBadge(HaIcons.MusicNote, alarm.spotifyTitle, SpotifyGreen))
                 }
                 if (alarm.wakeUpLightEnabled) {
-                    val lightCount = state.haCache.resolveLights(alarm.wakeUpAreaIds, alarm.wakeUpLightEntityIds).size
                     val areaNames = state.haCache.areas.filter { it.areaId in alarm.wakeUpAreaIds }.map { it.name }
                     val targetDesc = when {
                         areaNames.isNotEmpty() -> areaNames.joinToString(", ")
-                        lightCount > 0 -> trCount(lightCount, "light", "lights", "lamp", "lampen")
-                        else -> tr("Select lights", "Kies lampen")
+                        lightCount > 0 -> lightsCountText
+                        else -> selectLightsLabel
                     }
                     add(AlarmBadge(HaIcons.Lightbulb, "${alarm.wakeUpDurationMinutes}m · $targetDesc", SunriseAmber))
                 }
-                val rCount = alarm.haActionsOnRing.size + alarm.haActionsOnDismiss.size
                 if (rCount > 0) {
-                    add(AlarmBadge(HaIcons.Automation, trCount(rCount, "action", "actions", "actie", "acties"), HaBlue))
+                    add(AlarmBadge(HaIcons.Automation, actionsCountText, HaBlue))
                 }
                 if (alarm.skipConditionEntityId.isNotBlank() && alarm.skipConditionValue.isNotBlank()) {
                     val cName = alarm.skipConditionEntityName.ifBlank { alarm.skipConditionEntityId.substringAfter('.') }
@@ -341,11 +355,9 @@ private fun AlarmCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (isSkipped) {
-                            tr("Next skipped • Restore", "Volgende overgeslagen • Herstellen")
-                        } else {
-                            tr("Skip next", "Volgende overslaan")
-                        },
+                        text = stringResource(
+                            if (isSkipped) R.string.alarms_skipped_restore else R.string.alarms_skip_next
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isSkipped) SunriseAmber else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (isSkipped) FontWeight.Medium else FontWeight.Normal,

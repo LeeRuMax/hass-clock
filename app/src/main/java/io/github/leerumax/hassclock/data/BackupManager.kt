@@ -10,6 +10,7 @@ data class BackupRestoreResult(
     val timerCount: Int = 0,
     val cityCount: Int = 0,
     val error: String = "",
+    val invalidFile: Boolean = false,
 )
 
 /**
@@ -49,7 +50,7 @@ object BackupManager {
         return runCatching {
             val root = JSONObject(rawJson)
             if (root.optString("app") != "HassClock" && !root.has("alarms")) {
-                return BackupRestoreResult(ok = false, error = "Invalid HassClock backup file")
+                return BackupRestoreResult(ok = false, error = "Invalid HassClock backup file", invalidFile = true)
             }
             val alarmsArr = root.optJSONArray("alarms")
             val alarms = if (alarmsArr != null) {

@@ -14,8 +14,8 @@ import io.github.leerumax.hassclock.ha.HaClient
 import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.sleep.SleepModeController
+import io.github.leerumax.hassclock.util.LocaleHelper
 import io.github.leerumax.hassclock.widget.ClockWidgets
-import java.util.Locale
 import java.util.concurrent.Executors
 
 class AlarmReceiver : BroadcastReceiver() {
@@ -143,12 +143,12 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     private fun showPreAlarmNotification(context: Context, alarm: Alarm) {
+        val lctx = LocaleHelper.localizedContext(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val dutch = Locale.getDefault().language == "nl"
         nm.createNotificationChannel(
             NotificationChannel(
                 AlarmScheduler.PRE_ALARM_CHANNEL_ID,
-                if (dutch) "Aankomende wekker" else "Upcoming alarm",
+                lctx.getString(R.string.notif_channel_pre_alarm),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 setSound(null, null)
@@ -170,9 +170,9 @@ class AlarmReceiver : BroadcastReceiver() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = if (dutch) "Aankomende wekker • ${alarm.formattedTime()}" else "Upcoming alarm • ${alarm.formattedTime()}"
+        val title = lctx.getString(R.string.notif_pre_alarm_title, alarm.formattedTime())
         val text = alarm.label.ifBlank {
-            alarm.speakerDisplayName(if (dutch) "Telefoon" else "Phone")
+            alarm.speakerDisplayName(lctx.getString(R.string.common_phone))
         }
         val notif = Notification.Builder(context, AlarmScheduler.PRE_ALARM_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_alarm)
@@ -180,7 +180,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setContentText(text)
             .setContentIntent(openPi)
             .setAutoCancel(true)
-            .addAction(Notification.Action.Builder(null, if (dutch) "Overslaan" else "Skip", skipPi).build())
+            .addAction(Notification.Action.Builder(null, lctx.getString(R.string.notif_action_skip), skipPi).build())
             .build()
         runCatching { nm.notify(AlarmScheduler.preAlarmNotifId(alarm.id), notif) }
     }

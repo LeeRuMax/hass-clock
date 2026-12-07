@@ -6,7 +6,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import java.util.Locale
 
 // Authentic Home Assistant Companion / Lovelace Dark & Light palette
 val HaBlue = Color(0xFF03A9F4)
@@ -91,12 +90,3 @@ fun HassClockTheme(
         content = content,
     )
 }
-
-fun isNl(): Boolean = Locale.getDefault().language == "nl"
-fun tr(en: String, nl: String): String = if (isNl()) nl else en
-fun trCount(count: Int, enOne: String, enMany: String, nlOne: String, nlMany: String): String =
-    if (isNl()) {
-        if (count == 1) "$count $nlOne" else "$count $nlMany"
-    } else {
-        if (count == 1) "$count $enOne" else "$count $enMany"
-    }

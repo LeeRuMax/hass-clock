@@ -19,6 +19,7 @@ import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HaClient
 import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.model.BedtimeConfig
+import io.github.leerumax.hassclock.util.LocaleHelper
 import io.github.leerumax.hassclock.widget.ClockWidgets
 import java.util.concurrent.Executors
 
@@ -151,7 +152,8 @@ object SleepModeController {
                     NotificationManager.INTERRUPTION_FILTER_ALL
                 }
 
-                val rule = AutomaticZenRule.Builder("HassClock Sleep", CONDITION_URI)
+                val lctx = LocaleHelper.localizedContext(context)
+                val rule = AutomaticZenRule.Builder(lctx.getString(R.string.sleep_zen_rule_name), CONDITION_URI)
                     .setType(AutomaticZenRule.TYPE_BEDTIME)
                     .setInterruptionFilter(filter)
                     .setZenPolicy(zenPolicy)
@@ -171,7 +173,7 @@ object SleepModeController {
                 if (ruleId != null) {
                     val cond = Condition(
                         CONDITION_URI,
-                        if (enable) "HassClock Sleep Mode active" else "HassClock Sleep Mode off",
+                        lctx.getString(if (enable) R.string.sleep_zen_active else R.string.sleep_zen_off),
                         if (enable) Condition.STATE_TRUE else Condition.STATE_FALSE,
                     )
                     nm.setAutomaticZenRuleState(ruleId, cond)
@@ -196,15 +198,16 @@ object SleepModeController {
     }
 
     private fun postSamsungRoutineBridgeNotification(context: Context, enable: Boolean) {
+        val lctx = LocaleHelper.localizedContext(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ch = NotificationChannel(
             ROUTINE_CHANNEL_ID,
-            "Samsung Modes & Routines trigger",
+            lctx.getString(R.string.sleep_samsung_channel_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
             setSound(null, null)
             enableVibration(false)
-            description = "Silent signal notification so Samsung Modes & Routines can toggle Sleep Mode."
+            description = lctx.getString(R.string.sleep_samsung_channel_desc)
         }
         nm.createNotificationChannel(ch)
 
@@ -215,12 +218,11 @@ object SleepModeController {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        // Keep exact English trigger keywords in title so existing Samsung Modes & Routines rules continue to match
         val title = if (enable) "Sleep Mode ON" else "Sleep Mode OFF"
-        val text = if (enable) {
-            "HassClock bedtime started (Samsung Routine trigger)"
-        } else {
-            "HassClock wake-up (Samsung Routine trigger)"
-        }
+        val text = lctx.getString(
+            if (enable) R.string.sleep_samsung_bedtime_started else R.string.sleep_samsung_wakeup
+        )
 
         val notif = android.app.Notification.Builder(context, ROUTINE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_alarm)

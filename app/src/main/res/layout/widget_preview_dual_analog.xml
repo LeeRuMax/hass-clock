@@ -34,7 +34,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Lokaal"
+            android:text="@string/world_local_short"
             android:textColor="#9EB4C8"
             android:textSize="11sp" />
     </LinearLayout>
@@ -68,7 +68,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="-6 u"
+            android:text="@string/widget_preview_offset_minus_6"
             android:textColor="#9EB4C8"
             android:textSize="11sp" />
     </LinearLayout>

@@ -17,9 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.alarm.AlarmScheduler
 import io.github.leerumax.hassclock.data.ClockState
 import io.github.leerumax.hassclock.data.ClockStore
@@ -68,13 +70,12 @@ fun BedtimeScreen(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    tr("Bedtime", "Bedtijd"),
+                    stringResource(R.string.tab_bedtime),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    if (cfg.sleepModeActiveNow) tr("Sleep Mode active", "Slaapstand actief")
-                    else tr("Sleep schedule & night mode", "Slaapschema & nachtstand"),
+                    stringResource(if (cfg.sleepModeActiveNow) R.string.bedtime_sleep_active else R.string.bedtime_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (cfg.sleepModeActiveNow) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -82,7 +83,7 @@ fun BedtimeScreen(
             IconButton(onClick = onOpenSettings) {
                 Icon(
                     Icons.Default.Settings,
-                    contentDescription = tr("Settings", "Instellingen"),
+                    contentDescription = stringResource(R.string.common_settings),
                     tint = if (state.haConfig.isConfigured) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -94,9 +95,9 @@ fun BedtimeScreen(
                 HaIconBadge(icon = HaIcons.Bedtime, tint = if (cfg.sleepModeActiveNow) HaBlue else SleepIndigo)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(tr("Sleep Mode", "Slaapstand"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.bedtime_sleep_mode), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text(
-                        if (cfg.sleepModeActiveNow) tr("On", "Aan") else tr("Off", "Uit"),
+                        stringResource(if (cfg.sleepModeActiveNow) R.string.common_on else R.string.common_off),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (cfg.sleepModeActiveNow) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -105,7 +106,7 @@ fun BedtimeScreen(
                     shape = RoundedCornerShape(10.dp),
                     onClick = { SleepModeController.setSleepMode(ctx, enable = !cfg.sleepModeActiveNow, runHaActions = true) },
                 ) {
-                    Text(if (cfg.sleepModeActiveNow) tr("Turn off", "Uit") else tr("Turn on", "Aan"))
+                    Text(stringResource(if (cfg.sleepModeActiveNow) R.string.bedtime_turn_off else R.string.bedtime_turn_on))
                 }
             }
         }
@@ -113,7 +114,7 @@ fun BedtimeScreen(
         // Circular 24h schedule card
         HaCard {
             HaSwitchRow(
-                title = tr("Sleep schedule", "Slaapschema"),
+                title = stringResource(R.string.bedtime_schedule),
                 checked = cfg.enabled,
                 onCheckedChange = { en ->
                     store.updateBedtime { it.copy(enabled = en) }
@@ -155,7 +156,7 @@ fun BedtimeScreen(
                             },
                     ) {
                         Text(
-                            text = AlarmScheduler.dayShortLabel(day, isNl()),
+                            text = AlarmScheduler.dayShortLabel(ctx, day),
                             fontSize = 13.sp,
                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -168,7 +169,7 @@ fun BedtimeScreen(
 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f).clickable { wakeAlarm?.let(onEditWakeAlarm) }) {
-                    Text(tr("Wake-up alarm", "Wekker"), fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.bedtime_wake_alarm), fontWeight = FontWeight.Medium)
                     Text(
                         "%02d:%02d".format(cfg.wakeHour, cfg.wakeMinute),
                         style = MaterialTheme.typography.bodySmall,
@@ -186,32 +187,32 @@ fun BedtimeScreen(
         }
 
         // Phone Sleep Mode effects
-        HaSectionHeader(icon = HaIcons.Phone, title = tr("Phone sleep mode", "Telefoon-slaapstand"))
+        HaSectionHeader(icon = HaIcons.Phone, title = stringResource(R.string.bedtime_phone_sleep))
         HaCard {
             if (!hasDndPerm) {
                 HaListTile(
                     icon = HaIcons.Shield,
                     iconTint = SunriseAmber,
-                    title = tr("Do Not Disturb access", "Niet storen-toegang"),
-                    value = tr("Tap to grant", "Tik om toe te staan"),
+                    title = stringResource(R.string.bedtime_dnd_access),
+                    value = stringResource(R.string.bedtime_tap_to_grant),
                     onClick = { SleepModeController.openNotificationPolicySettings(ctx) },
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline)
             }
-            HaSwitchRow(tr("Do Not Disturb", "Niet storen"), cfg.enableDnd) { v ->
+            HaSwitchRow(stringResource(R.string.bedtime_dnd), cfg.enableDnd) { v ->
                 store.updateBedtime { it.copy(enableDnd = v) }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                HaSwitchRow(tr("Grayscale", "Grijswaarden"), cfg.enableGrayscale) { v ->
+                HaSwitchRow(stringResource(R.string.bedtime_grayscale), cfg.enableGrayscale) { v ->
                     store.updateBedtime { it.copy(enableGrayscale = v) }
                 }
-                HaSwitchRow(tr("Dark mode", "Donkere stand"), cfg.enableDarkMode) { v ->
+                HaSwitchRow(stringResource(R.string.bedtime_dark_mode), cfg.enableDarkMode) { v ->
                     store.updateBedtime { it.copy(enableDarkMode = v) }
                 }
-                HaSwitchRow(tr("Dim wallpaper", "Achtergrond dimmen"), cfg.enableDimWallpaper) { v ->
+                HaSwitchRow(stringResource(R.string.bedtime_dim_wallpaper), cfg.enableDimWallpaper) { v ->
                     store.updateBedtime { it.copy(enableDimWallpaper = v) }
                 }
-                HaSwitchRow(tr("Suppress Always-On Display", "Always-On Display uit"), cfg.suppressAmbientDisplay) { v ->
+                HaSwitchRow(stringResource(R.string.bedtime_suppress_aod), cfg.suppressAmbientDisplay) { v ->
                     store.updateBedtime { it.copy(suppressAmbientDisplay = v) }
                 }
             }
@@ -219,10 +220,10 @@ fun BedtimeScreen(
 
         // Samsung Modes & Routines (only shown if installed on Samsung devices)
         if (hasSamsungRoutines) {
-            HaSectionHeader(icon = HaIcons.Automation, title = tr("Samsung Modes & Routines", "Samsung Standen en routines"))
+            HaSectionHeader(icon = HaIcons.Automation, title = stringResource(R.string.bedtime_samsung_routines))
             HaCard {
                 HaSwitchRow(
-                    title = tr("Send routine notification", "Routine-signaal sturen"),
+                    title = stringResource(R.string.bedtime_send_routine_notif),
                     checked = cfg.samsungRoutineBridge,
                     onCheckedChange = { v -> store.updateBedtime { it.copy(samsungRoutineBridge = v) } },
                 )
@@ -231,7 +232,7 @@ fun BedtimeScreen(
                     shape = RoundedCornerShape(10.dp),
                     onClick = { SleepModeController.openSamsungSleepMode(ctx) },
                 ) {
-                    Text(tr("Open Samsung Sleep", "Open Samsung Slaap"))
+                    Text(stringResource(R.string.bedtime_open_samsung_sleep))
                 }
             }
         }
@@ -239,18 +240,18 @@ fun BedtimeScreen(
         // Home Assistant Sleep Actions (greyed out when no HA routines)
         HaSectionHeader(
             icon = HaIcons.HomeAssistant,
-            title = tr("Home Assistant actions", "Home Assistant-acties"),
+            title = stringResource(R.string.editor_ha_actions),
             iconTint = if (caps.hasHaRoutines) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
             trailingBadge = if (!caps.hasHaRoutines) {
-                if (!caps.haConnected) tr("No HA", "Geen HA") else tr("None", "Geen")
+                stringResource(if (!caps.haConnected) R.string.common_no_ha else R.string.common_none)
             } else "",
         )
         HaCard(enabled = caps.hasHaRoutines) {
             HaListTile(
                 icon = HaIcons.Bedtime,
                 iconTint = SleepIndigo,
-                title = tr("At bedtime", "Bij bedtijd"),
-                value = if (cfg.haBedtimeActions.isEmpty()) tr("None", "Geen")
+                title = stringResource(R.string.bedtime_at_bedtime),
+                value = if (cfg.haBedtimeActions.isEmpty()) stringResource(R.string.common_none)
                 else cfg.haBedtimeActions.joinToString(", ") { it.friendlyName },
                 enabled = caps.hasHaRoutines,
                 onClick = { routinePickerForBedtime = true },
@@ -259,8 +260,8 @@ fun BedtimeScreen(
             HaListTile(
                 icon = HaIcons.Alarm,
                 iconTint = SunriseAmber,
-                title = tr("At wake-up", "Bij ontwaken"),
-                value = if (cfg.haWakeActions.isEmpty()) tr("None", "Geen")
+                title = stringResource(R.string.bedtime_at_wakeup),
+                value = if (cfg.haWakeActions.isEmpty()) stringResource(R.string.common_none)
                 else cfg.haWakeActions.joinToString(", ") { it.friendlyName },
                 enabled = caps.hasHaRoutines,
                 onClick = { routinePickerForBedtime = false },
@@ -268,13 +269,13 @@ fun BedtimeScreen(
         }
 
         // Sleep Sounds (Music Assistant / Spotify)
-        HaSectionHeader(icon = HaIcons.MusicNote, title = tr("Sleep sounds", "Slaapgeluiden"))
+        HaSectionHeader(icon = HaIcons.MusicNote, title = stringResource(R.string.bedtime_sleep_sounds))
         HaCard {
             HaListTile(
                 icon = HaIcons.MusicNote,
                 iconTint = HaBlue,
-                title = cfg.sleepSoundTitle.ifBlank { tr("Choose audio", "Kies audio") },
-                value = cfg.sleepSoundSpeakerName.ifBlank { tr("Phone", "Telefoon") },
+                title = cfg.sleepSoundTitle.ifBlank { stringResource(R.string.bedtime_choose_audio) },
+                value = cfg.sleepSoundSpeakerName.ifBlank { stringResource(R.string.common_phone) },
                 onClick = { if (caps.hasMusicAssistant) showSleepMaPicker = true else showSleepSoundPicker = true },
             )
             Spacer(Modifier.height(8.dp))
@@ -304,7 +305,7 @@ fun BedtimeScreen(
                     onClick = { showSleepSpeakerPicker = true },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(tr("Speaker", "Speaker"))
+                    Text(stringResource(R.string.common_speaker))
                 }
                 Button(
                     enabled = cfg.sleepSoundUri.isNotBlank(),
@@ -322,7 +323,7 @@ fun BedtimeScreen(
                                     }
                                     Toast.makeText(
                                         ctx,
-                                        if (res.ok) cfg.sleepSoundSpeakerName else res.error.ifBlank { tr("Speaker unavailable", "Speaker onbereikbaar") },
+                                        if (res.ok) cfg.sleepSoundSpeakerName else res.error.ifBlank { ctx.getString(R.string.common_speaker_unavailable) },
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }
@@ -337,7 +338,7 @@ fun BedtimeScreen(
                                     }
                                     Toast.makeText(
                                         ctx,
-                                        if (res.ok) cfg.sleepSoundSpeakerName else res.errorMessage.ifBlank { tr("HA unreachable", "HA onbereikbaar") },
+                                        if (res.ok) cfg.sleepSoundSpeakerName else res.errorMessage.ifBlank { ctx.getString(R.string.common_ha_unreachable) },
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }
@@ -351,13 +352,13 @@ fun BedtimeScreen(
                                         )
                                     }
                                 } else {
-                                    Toast.makeText(ctx, tr("Select HA speaker first", "Kies eerst een HA-speaker"), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(ctx, ctx.getString(R.string.bedtime_select_ha_speaker_first), Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
                     },
                 ) {
-                    Text(tr("Play", "Afspelen"))
+                    Text(stringResource(R.string.common_play))
                 }
             }
         }

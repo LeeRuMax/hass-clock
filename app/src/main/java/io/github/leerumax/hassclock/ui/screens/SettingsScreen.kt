@@ -20,12 +20,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.leerumax.hassclock.BuildConfig
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.alarm.AlarmScheduler
 import io.github.leerumax.hassclock.data.BackupManager
 import io.github.leerumax.hassclock.data.ClockState
@@ -43,6 +46,7 @@ import io.github.leerumax.hassclock.sleep.SleepModeController
 import io.github.leerumax.hassclock.spotify.SpotifyClient
 import io.github.leerumax.hassclock.ui.components.*
 import io.github.leerumax.hassclock.ui.theme.*
+import io.github.leerumax.hassclock.util.LocaleHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,11 +88,16 @@ fun SettingsDialog(
     var showButtonPicker by remember { mutableStateOf(false) }
     var showDateTimePicker by remember { mutableStateOf(false) }
     var showAwaySpotifyPicker by remember { mutableStateOf(false) }
+    var showLanguagePicker by remember { mutableStateOf(false) }
 
     var syncing by remember { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf("") }
+    var statusIsError by remember { mutableStateOf(false) }
     var discovering by remember { mutableStateOf(false) }
     val discovered = remember { mutableStateListOf<Pair<String, String>>() }
+    val currentLangTag = remember(resumeTick, state.settings.appLanguage) {
+        LocaleHelper.getSelectedLanguageTag(ctx)
+    }
 
     val discovery = remember { HaDiscovery(ctx) }
     DisposableEffect(Unit) { onDispose { discovery.stop() } }
@@ -102,11 +111,9 @@ fun SettingsDialog(
                 ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
                 true
             }.getOrDefault(false)
-            backupStatus = if (ok) {
-                tr("Backup exported", "Backup geëxporteerd")
-            } else {
-                tr("Export failed", "Exporteren mislukt")
-            }
+            backupStatus = ctx.getString(
+                if (ok) R.string.settings_backup_exported else R.string.settings_export_failed
+            )
         }
     }
 
@@ -127,15 +134,19 @@ fun SettingsDialog(
                     token = refreshed.haConfig.token
                     nextAlarmWebhook = refreshed.settings.nextAlarmWebhookUrl
                     AlarmScheduler.rescheduleAll(ctx)
-                    backupStatus = tr(
-                        "Restored (${res.alarmCount} alarms, ${res.timerCount} timers)",
-                        "Hersteld (${res.alarmCount} wekkers, ${res.timerCount} timers)",
+                    if (LocaleHelper.normalizeTag(refreshed.settings.appLanguage) != currentLangTag) {
+                        LocaleHelper.applyLanguage(ctx, refreshed.settings.appLanguage)
+                    }
+                    backupStatus = ctx.getString(
+                        R.string.settings_backup_restored,
+                        res.alarmCount,
+                        res.timerCount,
                     )
                 } else {
-                    backupStatus = res.error
+                    backupStatus = if (res.invalidFile) ctx.getString(R.string.settings_invalid_backup) else res.error
                 }
             } else {
-                backupStatus = tr("Could not read file", "Bestand onleesbaar")
+                backupStatus = ctx.getString(R.string.settings_file_unreadable)
             }
         }
     }
@@ -146,7 +157,7 @@ fun SettingsDialog(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             HaTopBar(
-                title = tr("Settings", "Instellingen"),
+                title = stringResource(R.string.common_settings),
                 onBack = onDismiss,
             )
 
@@ -168,7 +179,7 @@ fun SettingsDialog(
                     OutlinedTextField(
                         value = localUrl,
                         onValueChange = { localUrl = it },
-                        label = { Text(tr("Local URL", "Lokale URL")) },
+                        label = { Text(stringResource(R.string.settings_ha_local_url)) },
                         placeholder = { Text("http://homeassistant.local:8123") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -177,7 +188,7 @@ fun SettingsDialog(
                     OutlinedTextField(
                         value = fallbackUrl,
                         onValueChange = { fallbackUrl = it },
-                        label = { Text(tr("Backup URL (optional)", "Reserve-URL (optioneel)")) },
+                        label = { Text(stringResource(R.string.settings_ha_backup_url_opt)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -185,7 +196,7 @@ fun SettingsDialog(
                     OutlinedTextField(
                         value = externalUrl,
                         onValueChange = { externalUrl = it },
-                        label = { Text(tr("External URL (optional)", "Externe URL (optioneel)")) },
+                        label = { Text(stringResource(R.string.settings_ha_external_url_opt)) },
                         placeholder = { Text("https://...") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -199,7 +210,7 @@ fun SettingsDialog(
                         visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             TextButton(onClick = { showToken = !showToken }) {
-                                Text(if (showToken) tr("Hide", "Verberg") else tr("Show", "Toon"))
+                                Text(stringResource(if (showToken) R.string.settings_hide else R.string.settings_show))
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -228,7 +239,7 @@ fun SettingsDialog(
                                 )
                             },
                         ) {
-                            Text(if (discovering) "..." else tr("Scan", "Zoek"))
+                            Text(if (discovering) "..." else stringResource(R.string.settings_scan))
                         }
                         Button(
                             enabled = !syncing,
@@ -244,7 +255,8 @@ fun SettingsDialog(
                                     )
                                 }
                                 syncing = true
-                                statusMsg = tr("Syncing...", "Synchroniseren...")
+                                statusIsError = false
+                                statusMsg = ctx.getString(R.string.settings_syncing)
                                 scope.launch {
                                     val res = withContext(Dispatchers.IO) { HaClient.testAndSync(nextCfg, state.haCache) }
                                     syncing = false
@@ -260,14 +272,16 @@ fun SettingsDialog(
                                             )
                                         }
                                         store.updateHaCache(res.cache)
-                                        statusMsg = tr("Synced (HA ${res.version})", "Gesynchroniseerd (HA ${res.version})")
+                                        statusIsError = false
+                                        statusMsg = ctx.getString(R.string.settings_synced_ha, res.version)
                                     } else {
+                                        statusIsError = true
                                         statusMsg = res.error
                                     }
                                 }
                             },
                         ) {
-                            Text(if (syncing) tr("Syncing...", "Bezig...") else tr("Sync", "Synchroniseren"))
+                            Text(stringResource(if (syncing) R.string.settings_syncing_short else R.string.settings_sync))
                         }
                     }
 
@@ -276,94 +290,103 @@ fun SettingsDialog(
                         Text(
                             text = statusMsg,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (statusMsg.startsWith("Sync") || statusMsg.startsWith("Gesyn")) HaBlue else MaterialTheme.colorScheme.error,
+                            color = if (!statusIsError) HaBlue else MaterialTheme.colorScheme.error,
                         )
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline)
 
+                    val noneText = stringResource(R.string.common_none)
                     CapabilityLine(
                         available = caps.hasLights,
-                        label = tr("Lights", "Lampen"),
-                        value = if (caps.hasLights) "${trCount(caps.roomCount, "room", "rooms", "kamer", "kamers")} · ${trCount(caps.lightCount, "light", "lights", "lamp", "lampen")}" else tr("None", "Geen"),
+                        label = stringResource(R.string.settings_cap_lights),
+                        value = if (caps.hasLights) {
+                            "${pluralStringResource(R.plurals.count_rooms, caps.roomCount, caps.roomCount)} · ${pluralStringResource(R.plurals.count_lights, caps.lightCount, caps.lightCount)}"
+                        } else noneText,
                     )
                     CapabilityLine(
                         available = caps.hasHaSpeakers,
-                        label = tr("Speakers", "Speakers"),
-                        value = if (caps.hasHaSpeakers) "${caps.haSpeakerCount} · ${trCount(caps.haSpeakerGroupCount, "group", "groups", "groep", "groepen")}" else tr("None", "Geen"),
+                        label = stringResource(R.string.common_speakers),
+                        value = if (caps.hasHaSpeakers) {
+                            "${caps.haSpeakerCount} · ${pluralStringResource(R.plurals.count_groups, caps.haSpeakerGroupCount, caps.haSpeakerGroupCount)}"
+                        } else noneText,
                     )
                     CapabilityLine(
                         available = caps.hasMusicAssistant,
                         label = "Music Assistant",
-                        value = if (caps.hasMusicAssistant) "${caps.maSpeakerCount} · ${trCount(caps.maSpeakerGroupCount, "group", "groups", "groep", "groepen")}" else tr("Not found", "Niet gevonden"),
+                        value = if (caps.hasMusicAssistant) {
+                            "${caps.maSpeakerCount} · ${pluralStringResource(R.plurals.count_groups, caps.maSpeakerGroupCount, caps.maSpeakerGroupCount)}"
+                        } else stringResource(R.string.settings_cap_not_found),
                     )
                     CapabilityLine(
                         available = caps.hasHaRoutines,
-                        label = tr("Actions", "Acties"),
-                        value = if (caps.hasHaRoutines) "${caps.haRoutineCount}" else tr("None", "Geen"),
+                        label = stringResource(R.string.settings_cap_actions),
+                        value = if (caps.hasHaRoutines) "${caps.haRoutineCount}" else noneText,
                     )
                     CapabilityLine(
                         available = caps.hasRoomPresence,
-                        label = tr("Room detection", "Kamerdetectie"),
-                        value = if (caps.hasRoomPresence) "${caps.roomPresenceCount}" else tr("None", "Geen"),
+                        label = stringResource(R.string.settings_cap_room_detection),
+                        value = if (caps.hasRoomPresence) "${caps.roomPresenceCount}" else noneText,
                     )
                     CapabilityLine(
                         available = caps.hasVoiceTimerReady,
-                        label = tr("Timer voice", "Timer-omroep"),
-                        value = if (caps.hasVoiceTimerReady) tr("Active", "Actief") else tr("Off", "Uit"),
+                        label = stringResource(R.string.settings_cap_timer_voice),
+                        value = stringResource(if (caps.hasVoiceTimerReady) R.string.common_active else R.string.common_off),
                     )
                     CapabilityLine(
                         available = caps.hasExternalUrl,
-                        label = tr("External URL", "Externe URL"),
-                        value = if (caps.hasExternalUrl) tr("Configured", "Ingesteld") else tr("None", "Geen"),
+                        label = stringResource(R.string.settings_cap_external_url),
+                        value = if (caps.hasExternalUrl) stringResource(R.string.settings_cap_configured) else noneText,
                     )
                     CapabilityLine(
                         available = caps.hasButtons,
-                        label = tr("Physical buttons", "Fysieke knoppen"),
-                        value = if (caps.hasButtons) "${state.haCache.buttonEntities.size}" else tr("None", "Geen"),
+                        label = stringResource(R.string.settings_cap_physical_buttons),
+                        value = if (caps.hasButtons) "${state.haCache.buttonEntities.size}" else noneText,
                     )
                     CapabilityLine(
                         available = caps.spotifyConnected,
                         label = "Spotify Direct",
-                        value = if (caps.spotifyConnected) state.spotifyConfig.userDisplayName.ifBlank { tr("Connected", "Gekoppeld") } else tr("Not signed in", "Niet ingelogd"),
+                        value = if (caps.spotifyConnected) {
+                            state.spotifyConfig.userDisplayName.ifBlank { stringResource(R.string.common_connected) }
+                        } else stringResource(R.string.settings_cap_not_signed_in),
                     )
                 }
 
                 // 2. HOME PRESENCE & AWAY FALLBACK
                 HaSectionHeader(
                     icon = HaIcons.Person,
-                    title = tr("Home & away", "Thuis & buitenshuis"),
+                    title = stringResource(R.string.settings_home_away),
                     iconTint = HaBlue,
                 )
                 HaCard {
                     val personName = state.haCache.persons
                         .firstOrNull { it.entityId == state.settings.personEntityId }?.name
-                        ?: state.settings.personEntityId.ifBlank { tr("None", "Geen") }
+                        ?: state.settings.personEntityId.ifBlank { stringResource(R.string.common_none) }
                     HaListTile(
                         icon = HaIcons.Person,
                         iconTint = if (state.settings.personEntityId.isNotBlank()) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = tr("Person", "Persoon"),
+                        title = stringResource(R.string.settings_person),
                         value = personName,
                         enabled = caps.hasPersons || state.settings.personEntityId.isNotBlank(),
                         onClick = { showPersonPicker = true },
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline)
                     HaSwitchRow(
-                        title = tr("Home-only speakers & lights", "Alleen thuis op speakers & lampen"),
+                        title = stringResource(R.string.settings_home_only),
                         checked = state.settings.homeOnlyExternalSpeakers,
                         onCheckedChange = { v -> store.updateSettings { it.copy(homeOnlyExternalSpeakers = v) } },
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        tr("Away fallback", "Buitenshuis terugval"),
+                        stringResource(R.string.settings_away_fallback),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
                     HaSegmentedRow(
                         options = listOf(
-                            SegmentOption(AwayFallbackMode.MUSIC_PHONE_THEN_RINGTONE, tr("Music / Radio", "Muziek / Radio")),
-                            SegmentOption(AwayFallbackMode.PHONE_RINGTONE, tr("Ringtone", "Alarmtoon")),
+                            SegmentOption(AwayFallbackMode.MUSIC_PHONE_THEN_RINGTONE, stringResource(R.string.settings_away_music_radio)),
+                            SegmentOption(AwayFallbackMode.PHONE_RINGTONE, stringResource(R.string.editor_ringtone)),
                         ),
                         selected = state.settings.awayFallbackMode,
                         onSelect = { m -> store.updateSettings { it.copy(awayFallbackMode = m) } },
@@ -375,9 +398,9 @@ fun SettingsDialog(
                         HaListTile(
                             icon = HaIcons.MusicNote,
                             iconTint = SpotifyGreen,
-                            title = tr("Away Spotify playlist", "Buitenshuis Spotify"),
+                            title = stringResource(R.string.settings_away_spotify),
                             value = state.settings.awayFallbackSpotifyTitle.ifBlank {
-                                state.settings.awayFallbackSpotifyUri.ifBlank { tr("None", "Geen") }
+                                state.settings.awayFallbackSpotifyUri.ifBlank { stringResource(R.string.common_none) }
                             },
                             onClick = { showAwaySpotifyPicker = true },
                         )
@@ -388,13 +411,13 @@ fun SettingsDialog(
                 val btnCfg = state.settings.buttonConfig
                 HaSectionHeader(
                     icon = HaIcons.ButtonTap,
-                    title = tr("Physical HA button", "Fysieke HA-knop"),
+                    title = stringResource(R.string.editor_physical_ha_button),
                     iconTint = if (btnCfg.enabled) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailingBadge = if (!caps.haConnected) tr("No HA", "Geen HA") else "",
+                    trailingBadge = if (!caps.haConnected) stringResource(R.string.common_no_ha) else "",
                 )
                 HaCard(enabled = caps.haConnected) {
                     HaSwitchRow(
-                        title = tr("Control alarms via HA button", "Snooze & stop via HA-knop"),
+                        title = stringResource(R.string.settings_btn_control_alarms),
                         checked = caps.haConnected && btnCfg.enabled,
                         enabled = caps.haConnected,
                         onCheckedChange = { v ->
@@ -406,33 +429,33 @@ fun SettingsDialog(
                         HaListTile(
                             icon = HaIcons.ButtonTap,
                             iconTint = HaBlue,
-                            title = tr("Button entity", "Knop-entiteit"),
+                            title = stringResource(R.string.settings_btn_entity),
                             value = btnCfg.friendlyName.ifBlank { btnCfg.entityId }
-                                .ifBlank { tr("HA event only", "Alleen HA-event") },
+                                .ifBlank { stringResource(R.string.settings_btn_event_only) },
                             onClick = { showButtonPicker = true },
                         )
                         Spacer(Modifier.height(10.dp))
                         val pressOpts = listOf(
-                            SegmentOption(ButtonPressAction.OFF, tr("Off", "Uit")),
-                            SegmentOption(ButtonPressAction.SNOOZE, tr("Snooze", "Sluimer")),
+                            SegmentOption(ButtonPressAction.OFF, stringResource(R.string.common_off)),
+                            SegmentOption(ButtonPressAction.SNOOZE, stringResource(R.string.editor_snooze_short)),
                             SegmentOption(ButtonPressAction.SNOOZE_SHORT, "5m"),
-                            SegmentOption(ButtonPressAction.DISMISS, "Stop"),
+                            SegmentOption(ButtonPressAction.DISMISS, stringResource(R.string.common_stop)),
                         )
-                        Text(tr("Single press", "1× klik"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                        Text(stringResource(R.string.settings_btn_single_press), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
                         HaSegmentedRow(
                             options = pressOpts,
                             selected = btnCfg.singleAction,
                             onSelect = { a -> store.updateSettings { it.copy(buttonConfig = it.buttonConfig.copy(singleAction = a)) } },
                         )
                         Spacer(Modifier.height(8.dp))
-                        Text(tr("Double press", "2× klik"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                        Text(stringResource(R.string.settings_btn_double_press), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
                         HaSegmentedRow(
                             options = pressOpts,
                             selected = btnCfg.doubleAction,
                             onSelect = { a -> store.updateSettings { it.copy(buttonConfig = it.buttonConfig.copy(doubleAction = a)) } },
                         )
                         Spacer(Modifier.height(8.dp))
-                        Text(tr("Long press", "Lang drukken"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                        Text(stringResource(R.string.settings_btn_long_press), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
                         HaSegmentedRow(
                             options = pressOpts,
                             selected = btnCfg.longAction,
@@ -441,7 +464,7 @@ fun SettingsDialog(
                         Spacer(Modifier.height(6.dp))
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline)
                         HaSwitchRow(
-                            title = tr("Also control timers", "Ook voor timers"),
+                            title = stringResource(R.string.settings_btn_control_timers),
                             checked = btnCfg.controlTimers,
                             onCheckedChange = { v ->
                                 store.updateSettings { it.copy(buttonConfig = it.buttonConfig.copy(controlTimers = v)) }
@@ -450,12 +473,12 @@ fun SettingsDialog(
                     }
                 }
 
-                // 2. SPOTIFY DIRECT
+                // 4. SPOTIFY DIRECT
                 HaSectionHeader(
                     icon = HaIcons.MusicNote,
                     title = "Spotify Direct",
                     iconTint = if (caps.spotifyConnected) SpotifyGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                    trailingBadge = if (caps.spotifyConnected) tr("Connected", "Gekoppeld") else tr("Optional", "Optioneel"),
+                    trailingBadge = stringResource(if (caps.spotifyConnected) R.string.common_connected else R.string.common_optional),
                 )
                 HaCard {
                     OutlinedTextField(
@@ -476,7 +499,7 @@ fun SettingsDialog(
                             .clickable {
                                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("Redirect URI", SpotifyClient.REDIRECT_URI))
-                                Toast.makeText(ctx, tr("Copied", "Gekopieerd"), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, ctx.getString(R.string.common_copied), Toast.LENGTH_SHORT).show()
                             }
                             .padding(vertical = 4.dp),
                     ) {
@@ -484,7 +507,7 @@ fun SettingsDialog(
                             Text("Redirect URI", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(SpotifyClient.REDIRECT_URI, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
-                        Icon(HaIcons.Copy, contentDescription = "Copy", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        Icon(HaIcons.Copy, contentDescription = stringResource(R.string.common_copy), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.height(8.dp))
 
@@ -501,11 +524,11 @@ fun SettingsDialog(
                                             SpotifyClient.getUserPlaylists(state.spotifyConfig, cb) to SpotifyClient.getDevices(state.spotifyConfig, cb)
                                         }
                                         store.updateSpotifyCache(playlists = pl, devices = devs)
-                                        spotifyStatus = "${pl.size} playlists · ${devs.size} Connect"
+                                        spotifyStatus = ctx.getString(R.string.settings_spotify_refreshed, pl.size, devs.size)
                                     }
                                 },
                             ) {
-                                Text(tr("Refresh", "Verversen"))
+                                Text(stringResource(R.string.common_refresh))
                             }
                             OutlinedButton(
                                 shape = RoundedCornerShape(10.dp),
@@ -516,7 +539,7 @@ fun SettingsDialog(
                                     spotifyStatus = ""
                                 },
                             ) {
-                                Text(tr("Sign out", "Uitloggen"))
+                                Text(stringResource(R.string.settings_spotify_sign_out))
                             }
                         }
                     } else {
@@ -536,7 +559,7 @@ fun SettingsDialog(
                                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                             },
                         ) {
-                            Text(tr("Sign in with Spotify", "Inloggen met Spotify"))
+                            Text(stringResource(R.string.settings_spotify_sign_in))
                         }
                     }
 
@@ -546,16 +569,16 @@ fun SettingsDialog(
                     }
                 }
 
-                // 3. TIMER VOICE ANNOUNCEMENTS (100% generic — zero personal assistant names!)
+                // 5. TIMER VOICE ANNOUNCEMENTS (100% generic — zero personal assistant names!)
                 HaSectionHeader(
                     icon = HaIcons.Voice,
-                    title = tr("Timer voice", "Timer spraak-omroep"),
+                    title = stringResource(R.string.settings_timer_voice_section),
                     iconTint = if (caps.hasVoiceTimerReady) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 HaCard {
                     HaSegmentedRow(
                         options = listOf(
-                            SegmentOption(VoiceAnnounceMode.OFF, tr("Off", "Uit")),
+                            SegmentOption(VoiceAnnounceMode.OFF, stringResource(R.string.common_off)),
                             SegmentOption(VoiceAnnounceMode.WEBHOOK, "Webhook"),
                             SegmentOption(VoiceAnnounceMode.HA_SATELLITE, "Satellite", enabled = caps.hasAssistSatellites),
                             SegmentOption(VoiceAnnounceMode.HA_TTS, "HA TTS", enabled = caps.hasTtsEngines),
@@ -582,7 +605,7 @@ fun SettingsDialog(
                             OutlinedTextField(
                                 value = webhookFallback,
                                 onValueChange = { webhookFallback = it },
-                                label = { Text(tr("Backup URL", "Reserve-URL")) },
+                                label = { Text(stringResource(R.string.settings_ha_backup_url)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -591,14 +614,14 @@ fun SettingsDialog(
                                 OutlinedTextField(
                                     value = webhookHeader,
                                     onValueChange = { webhookHeader = it },
-                                    label = { Text("Header") },
+                                    label = { Text(stringResource(R.string.common_header)) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
                                 OutlinedTextField(
                                     value = webhookKey,
                                     onValueChange = { webhookKey = it },
-                                    label = { Text(tr("Key", "Sleutel")) },
+                                    label = { Text(stringResource(R.string.settings_webhook_key)) },
                                     singleLine = true,
                                     visualTransformation = PasswordVisualTransformation(),
                                     modifier = Modifier.weight(1f),
@@ -617,10 +640,10 @@ fun SettingsDialog(
                                             webhookHeaderKey = webhookKey.trim(),
                                         )
                                     }
-                                    voiceStatus = tr("Saved", "Opgeslagen")
+                                    voiceStatus = ctx.getString(R.string.common_saved)
                                 },
                             ) {
-                                Text(tr("Save", "Opslaan"))
+                                Text(stringResource(R.string.common_save))
                             }
                         }
                         VoiceAnnounceMode.HA_SATELLITE -> {
@@ -648,7 +671,7 @@ fun SettingsDialog(
                             HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outline)
                             Column(modifier = Modifier.alpha(if (caps.hasRoomPresence) 1f else 0.45f)) {
                                 Text(
-                                    tr("Room detection", "Kamerdetectie"),
+                                    stringResource(R.string.settings_cap_room_detection),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -658,7 +681,7 @@ fun SettingsDialog(
                                             selected = state.voiceConfig.haRoomPresenceEntityId.isBlank(),
                                             onClick = { store.updateVoiceConfig { it.copy(haRoomPresenceEntityId = "") } },
                                         )
-                                        Text(tr("Fixed speaker", "Vaste speaker"), style = MaterialTheme.typography.bodyMedium)
+                                        Text(stringResource(R.string.settings_fixed_speaker), style = MaterialTheme.typography.bodyMedium)
                                     }
                                     state.haCache.roomPresenceSensors.take(6).forEach { sens ->
                                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -672,7 +695,7 @@ fun SettingsDialog(
                                 }
                             }
                             HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outline)
-                            Text(tr("Speaker", "Speaker"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.common_speaker), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             state.haCache.speakers.filter { it.state != "unavailable" }.take(12).forEach { sp ->
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                     RadioButton(
@@ -688,7 +711,7 @@ fun SettingsDialog(
                     if (voiceMode != VoiceAnnounceMode.OFF) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outline)
                         HaSwitchRow(
-                            title = tr("Silence phone when announced", "Telefoon stil bij omroep"),
+                            title = stringResource(R.string.settings_silence_phone_announced),
                             checked = state.voiceConfig.silencePhoneWhenSpoken,
                             onCheckedChange = { v -> store.updateVoiceConfig { it.copy(silencePhoneWhenSpoken = v) } },
                         )
@@ -696,7 +719,7 @@ fun SettingsDialog(
                         OutlinedButton(
                             shape = RoundedCornerShape(10.dp),
                             onClick = {
-                                voiceStatus = tr("Testing...", "Testen...")
+                                voiceStatus = ctx.getString(R.string.settings_testing)
                                 scope.launch {
                                     val res = withContext(Dispatchers.IO) {
                                         VoiceAnnouncer.announce(
@@ -706,13 +729,13 @@ fun SettingsDialog(
                                             state.haCache,
                                         )
                                     }
-                                    voiceStatus = if (res.ok && res.spoken) tr("Spoken", "Omgeroepen")
+                                    voiceStatus = if (res.ok && res.spoken) ctx.getString(R.string.settings_spoken)
                                     else if (res.ok) "OK (${res.reason})"
                                     else res.reason
                                 }
                             },
                         ) {
-                            Text(tr("Test announcement", "Test omroep"))
+                            Text(stringResource(R.string.settings_test_announcement))
                         }
                     }
 
@@ -722,17 +745,27 @@ fun SettingsDialog(
                     }
                 }
 
-                // 4. CLOCK & ALARM PREFERENCES
-                HaSectionHeader(icon = HaIcons.Tune, title = tr("Clock & alarm", "Klok & wekker"))
+                // 6. CLOCK & ALARM PREFERENCES (includes Language selector)
+                HaSectionHeader(icon = HaIcons.Tune, title = stringResource(R.string.settings_clock_alarm_section))
                 HaCard {
+                    val langDisplay = LocaleHelper.nativeNameForTag(currentLangTag)
+                        .ifBlank { stringResource(R.string.lang_system_default) }
+                    HaListTile(
+                        icon = HaIcons.WorldClock,
+                        iconTint = HaBlue,
+                        title = stringResource(R.string.settings_language),
+                        value = langDisplay,
+                        onClick = { showLanguagePicker = true },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outline)
                     HaSwitchRow(
-                        title = tr("Show seconds", "Seconden tonen"),
+                        title = stringResource(R.string.settings_show_seconds),
                         checked = state.settings.showSecondsOnWorldClock,
                         onCheckedChange = { v -> store.updateSettings { it.copy(showSecondsOnWorldClock = v) } },
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        tr("Auto-silence", "Automatisch stil na"),
+                        stringResource(R.string.settings_auto_silence),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 6.dp),
@@ -744,30 +777,30 @@ fun SettingsDialog(
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        tr("Volume buttons", "Volumeknoppen"),
+                        stringResource(R.string.settings_volume_buttons),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
                     HaSegmentedRow(
                         options = listOf(
-                            SegmentOption("snooze", tr("Snooze", "Sluimeren")),
-                            SegmentOption("dismiss", tr("Dismiss", "Stoppen")),
-                            SegmentOption("volume", "Volume"),
+                            SegmentOption("snooze", stringResource(R.string.editor_snooze)),
+                            SegmentOption("dismiss", stringResource(R.string.settings_volume_dismiss)),
+                            SegmentOption("volume", stringResource(R.string.editor_volume)),
                         ),
                         selected = state.settings.volumeButtonAction,
                         onSelect = { k -> store.updateSettings { it.copy(volumeButtonAction = k) } },
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        tr("Pre-alarm notification", "Vooraankondiging"),
+                        stringResource(R.string.settings_pre_alarm),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
                     HaSegmentedRow(
                         options = listOf(
-                            SegmentOption(0, tr("Off", "Uit")),
+                            SegmentOption(0, stringResource(R.string.common_off)),
                             SegmentOption(15, "15m"),
                             SegmentOption(30, "30m"),
                             SegmentOption(60, "60m"),
@@ -780,7 +813,7 @@ fun SettingsDialog(
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline)
                     HaSwitchRow(
-                        title = tr("Turn off Do Not Disturb on alarm", "Niet storen uit bij wekker"),
+                        title = stringResource(R.string.settings_turn_off_dnd),
                         checked = state.settings.turnOffDndOnAlarm,
                         onCheckedChange = { on ->
                             store.updateSettings { it.copy(turnOffDndOnAlarm = on) }
@@ -792,11 +825,11 @@ fun SettingsDialog(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline)
                     val dtName = state.haCache.dateTimeEntities
                         .firstOrNull { it.entityId == state.settings.nextAlarmSyncEntityId }?.name
-                        ?: state.settings.nextAlarmSyncEntityId.ifBlank { tr("Off", "Uit") }
+                        ?: state.settings.nextAlarmSyncEntityId.ifBlank { stringResource(R.string.common_off) }
                     HaListTile(
                         icon = HaIcons.HomeAssistant,
                         iconTint = if (state.settings.nextAlarmSyncEntityId.isNotBlank()) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = tr("Sync next alarm (HA)", "Volgende wekker naar HA"),
+                        title = stringResource(R.string.settings_sync_next_alarm_ha),
                         value = dtName,
                         enabled = caps.hasDateTimeHelpers || state.settings.nextAlarmSyncEntityId.isNotBlank(),
                         onClick = { showDateTimePicker = true },
@@ -806,7 +839,7 @@ fun SettingsDialog(
                         OutlinedTextField(
                             value = nextAlarmWebhook,
                             onValueChange = { nextAlarmWebhook = it },
-                            label = { Text(tr("HA Companion Webhook (optional)", "HA Companion Webhook (optioneel)")) },
+                            label = { Text(stringResource(R.string.settings_companion_webhook)) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -822,27 +855,27 @@ fun SettingsDialog(
                                             HassClockBridge.pushEventBlocking(ctx, "sync")
                                         }
                                         val msg = if (res.ok) {
-                                            tr("Synced with HA", "Gesynct met HA")
+                                            ctx.getString(R.string.settings_synced_with_ha)
                                         } else {
-                                            tr("Saved (${res.error})", "Opgeslagen (${res.error})")
+                                            ctx.getString(R.string.settings_saved_with_error, res.error)
                                         }
                                         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                                     }
                                 } else {
-                                    Toast.makeText(ctx, tr("Saved", "Opgeslagen"), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(ctx, ctx.getString(R.string.common_saved), Toast.LENGTH_SHORT).show()
                                 }
                             },
                         ) {
-                            Text(tr("Save", "OK"))
+                            Text(stringResource(R.string.settings_save_short))
                         }
                     }
                 }
 
-                // 5. BACKUP & RESTORE
-                HaSectionHeader(icon = HaIcons.Backup, title = tr("Backup & restore", "Backup & herstel"))
+                // 7. BACKUP & RESTORE
+                HaSectionHeader(icon = HaIcons.Backup, title = stringResource(R.string.settings_backup_restore))
                 HaCard {
                     HaSwitchRow(
-                        title = tr("Include tokens", "Inclusief tokens"),
+                        title = stringResource(R.string.settings_include_tokens),
                         checked = includeSecretsInBackup,
                         onCheckedChange = { includeSecretsInBackup = it },
                     )
@@ -856,7 +889,7 @@ fun SettingsDialog(
                                 runCatching { exportLauncher.launch(fn) }
                             },
                         ) {
-                            Text(tr("Export", "Exporteren"))
+                            Text(stringResource(R.string.settings_export))
                         }
                         OutlinedButton(
                             shape = RoundedCornerShape(10.dp),
@@ -865,7 +898,7 @@ fun SettingsDialog(
                                 runCatching { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
                             },
                         ) {
-                            Text(tr("Import", "Importeren"))
+                            Text(stringResource(R.string.settings_import))
                         }
                     }
                     if (backupStatus.isNotEmpty()) {
@@ -874,13 +907,13 @@ fun SettingsDialog(
                     }
                 }
 
-                // 5. PERMISSIONS (live refreshed via ON_RESUME!)
-                HaSectionHeader(icon = HaIcons.Shield, title = tr("Permissions", "Machtigingen"))
+                // 8. PERMISSIONS (live refreshed via ON_RESUME!)
+                HaSectionHeader(icon = HaIcons.Shield, title = stringResource(R.string.settings_permissions))
                 HaCard {
                     val exactOk = remember(resumeTick) { AlarmScheduler.canScheduleExactAlarms(ctx) }
                     val dndOk = remember(resumeTick) { SleepModeController.hasNotificationPolicyAccess(ctx) }
                     PermissionRow(
-                        title = tr("Exact alarms", "Exacte wekkers"),
+                        title = stringResource(R.string.settings_perm_exact_alarms),
                         granted = exactOk,
                         onClick = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -890,7 +923,7 @@ fun SettingsDialog(
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline)
                     PermissionRow(
-                        title = tr("Do Not Disturb / Sleep Mode", "Niet storen / Slaapstand"),
+                        title = stringResource(R.string.settings_perm_dnd_sleep),
                         granted = dndOk,
                         onClick = { SleepModeController.openNotificationPolicySettings(ctx) },
                     )
@@ -910,13 +943,26 @@ fun SettingsDialog(
         }
     }
 
+    if (showLanguagePicker) {
+        LanguagePickerDialog(
+            selectedTag = currentLangTag,
+            onSelect = { tag ->
+                showLanguagePicker = false
+                if (tag != currentLangTag) {
+                    LocaleHelper.applyLanguage(ctx, tag)
+                }
+            },
+            onDismiss = { showLanguagePicker = false },
+        )
+    }
+
     if (showPersonPicker) {
         HaEntitySinglePickerDialog(
-            title = tr("Person", "Persoon"),
+            title = stringResource(R.string.settings_person),
             icon = HaIcons.Person,
             items = state.haCache.persons,
             selectedEntityId = state.settings.personEntityId,
-            noneLabel = tr("None", "Geen"),
+            noneLabel = stringResource(R.string.common_none),
             onSelect = { picked ->
                 store.updateSettings { it.copy(personEntityId = picked?.entityId.orEmpty()) }
                 showPersonPicker = false
@@ -927,11 +973,11 @@ fun SettingsDialog(
 
     if (showButtonPicker) {
         HaEntitySinglePickerDialog(
-            title = tr("Button entity", "Knop-entiteit"),
+            title = stringResource(R.string.settings_btn_entity),
             icon = HaIcons.ButtonTap,
             items = state.haCache.buttonEntities,
             selectedEntityId = state.settings.buttonConfig.entityId,
-            noneLabel = tr("HA event only (hassclock_alarm_action)", "Alleen HA-event (Node-RED)"),
+            noneLabel = stringResource(R.string.settings_btn_event_only_detail),
             onSelect = { picked ->
                 store.updateSettings {
                     it.copy(
@@ -949,11 +995,11 @@ fun SettingsDialog(
 
     if (showDateTimePicker) {
         HaEntitySinglePickerDialog(
-            title = tr("Sync next alarm", "Volgende wekker naar HA"),
+            title = stringResource(R.string.settings_sync_next_alarm_title),
             icon = HaIcons.HomeAssistant,
             items = state.haCache.dateTimeEntities,
             selectedEntityId = state.settings.nextAlarmSyncEntityId,
-            noneLabel = tr("Off", "Uit"),
+            noneLabel = stringResource(R.string.common_off),
             onSelect = { picked ->
                 store.updateSettings { it.copy(nextAlarmSyncEntityId = picked?.entityId.orEmpty()) }
                 AlarmScheduler.rescheduleAll(ctx)
@@ -975,6 +1021,50 @@ fun SettingsDialog(
             onDismiss = { showAwaySpotifyPicker = false },
         )
     }
+}
+
+@Composable
+private fun LanguagePickerDialog(
+    selectedTag: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val systemDefaultLabel = stringResource(R.string.lang_system_default)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(HaIcons.WorldClock, contentDescription = null, tint = HaBlue, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.settings_language))
+            }
+        },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                LocaleHelper.LANGUAGE_OPTIONS.forEach { opt ->
+                    val isSel = selectedTag == opt.tag
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(opt.tag) }
+                            .padding(vertical = 8.dp),
+                    ) {
+                        RadioButton(selected = isSel, onClick = { onSelect(opt.tag) })
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = opt.nativeLabel.ifBlank { systemDefaultLabel },
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
+        },
+    )
 }
 
 @Composable
@@ -1013,7 +1103,7 @@ private fun PermissionRow(title: String, granted: Boolean, onClick: () -> Unit) 
         Spacer(Modifier.width(10.dp))
         Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         if (!granted) {
-            TextButton(onClick = onClick) { Text(tr("Open", "Openen")) }
+            TextButton(onClick = onClick) { Text(stringResource(R.string.common_open)) }
         }
     }
 }

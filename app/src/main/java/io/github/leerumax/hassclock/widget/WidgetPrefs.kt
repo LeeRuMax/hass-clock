@@ -2,7 +2,9 @@ package io.github.leerumax.hassclock.widget
 
 import android.content.Context
 import android.content.SharedPreferences
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.model.WorldCity
+import io.github.leerumax.hassclock.util.LocaleHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -171,6 +173,25 @@ object WidgetFormatters {
         return (1..7).filter { it in repeatDays }.joinToString(" ") { map[it] ?: "" }
     }
 
+    fun formatRepeatDaysStrip(context: Context, repeatDays: Set<Int>): String {
+        val lctx = LocaleHelper.localizedContext(context)
+        if (repeatDays.isEmpty()) return lctx.getString(R.string.days_once)
+        if (repeatDays.size == 7) return lctx.getString(R.string.days_every_day)
+        val dayIds = intArrayOf(
+            0,
+            R.string.day_short_mon,
+            R.string.day_short_tue,
+            R.string.day_short_wed,
+            R.string.day_short_thu,
+            R.string.day_short_fri,
+            R.string.day_short_sat,
+            R.string.day_short_sun,
+        )
+        return (1..7).filter { it in repeatDays }.joinToString(" ") { d ->
+            lctx.getString(dayIds[d])
+        }
+    }
+
     fun formatZoneOffset(zoneId: String, now: ZonedDateTime, dutch: Boolean): String {
         val target = runCatching { now.withZoneSameInstant(ZoneId.of(zoneId)) }.getOrElse { return "" }
         val diffMin = (target.offset.totalSeconds - now.offset.totalSeconds) / 60
@@ -181,6 +202,19 @@ object WidgetFormatters {
         val remMin = absMin % 60
         val unit = if (dutch) "u" else "h"
         return if (remMin == 0) "$sign$hours $unit" else "$sign$hours:${"%02d".format(remMin)} $unit"
+    }
+
+    fun formatZoneOffset(context: Context, zoneId: String, now: ZonedDateTime): String {
+        val lctx = LocaleHelper.localizedContext(context)
+        val target = runCatching { now.withZoneSameInstant(ZoneId.of(zoneId)) }.getOrElse { return "" }
+        val diffMin = (target.offset.totalSeconds - now.offset.totalSeconds) / 60
+        if (diffMin == 0) return lctx.getString(R.string.world_local_short)
+        val sign = if (diffMin > 0) "+" else "-"
+        val absMin = abs(diffMin)
+        val hours = absMin / 60
+        val remMin = absMin % 60
+        val amount = if (remMin == 0) "$hours" else "$hours:${"%02d".format(remMin)}"
+        return lctx.getString(R.string.widget_offset_format, sign, amount)
     }
 
     fun isDaytime(zoneId: String, now: ZonedDateTime): Boolean {

@@ -22,10 +22,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.alarm.TimerService
 import io.github.leerumax.hassclock.data.ClockState
 import io.github.leerumax.hassclock.data.ClockStore
@@ -34,7 +36,6 @@ import io.github.leerumax.hassclock.model.VoiceAnnounceMode
 import io.github.leerumax.hassclock.ui.components.HaIcons
 import io.github.leerumax.hassclock.ui.theme.HaBlue
 import io.github.leerumax.hassclock.ui.theme.SunriseAmber
-import io.github.leerumax.hassclock.ui.theme.tr
 import kotlinx.coroutines.delay
 
 @Composable
@@ -56,10 +57,10 @@ fun TimersScreen(
 
     val voiceReady = state.voiceConfig.isReady
     val voiceLabel = when (state.voiceConfig.mode) {
-        VoiceAnnounceMode.WEBHOOK -> tr("Speaker announcements active", "Spraak-omroep actief")
-        VoiceAnnounceMode.HA_SATELLITE -> tr("Assist Satellite active", "Assist Satellite actief")
-        VoiceAnnounceMode.HA_TTS -> tr("HA TTS active", "HA TTS actief")
-        VoiceAnnounceMode.OFF -> tr("Phone only", "Alleen telefoon")
+        VoiceAnnounceMode.WEBHOOK -> stringResource(R.string.timers_voice_webhook)
+        VoiceAnnounceMode.HA_SATELLITE -> stringResource(R.string.timers_voice_satellite)
+        VoiceAnnounceMode.HA_TTS -> stringResource(R.string.timers_voice_tts)
+        VoiceAnnounceMode.OFF -> stringResource(R.string.timers_voice_phone_only)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -67,7 +68,7 @@ fun TimersScreen(
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f).clickable { onOpenSettings() }) {
                     Text(
-                        tr("Timers", "Timers"),
+                        stringResource(R.string.tab_timers),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Medium,
                     )
@@ -89,7 +90,7 @@ fun TimersScreen(
                 IconButton(onClick = onOpenSettings) {
                     Icon(
                         Icons.Default.Settings,
-                        contentDescription = tr("Settings", "Instellingen"),
+                        contentDescription = stringResource(R.string.common_settings),
                         tint = if (state.haConfig.isConfigured) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -166,7 +167,7 @@ fun TimersScreen(
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp).size(56.dp),
         ) {
-            Icon(Icons.Default.Add, contentDescription = tr("New timer", "Nieuwe timer"), modifier = Modifier.size(26.dp))
+            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.timers_new), modifier = Modifier.size(26.dp))
         }
     }
 
@@ -245,7 +246,7 @@ private fun TimerCard(
                     }
                 }
                 IconButton(onClick = onDelete, modifier = Modifier.size(26.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = tr("Delete", "Verwijderen"), modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_delete), modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -266,9 +267,9 @@ private fun TimerCard(
                     Spacer(Modifier.height(4.dp))
                     FilledTonalIconButton(onClick = onToggleRun, modifier = Modifier.size(34.dp)) {
                         when {
-                            timer.ringing -> Icon(HaIcons.Stop, contentDescription = "Stop", modifier = Modifier.size(18.dp))
-                            timer.running -> Icon(HaIcons.Pause, contentDescription = "Pause", modifier = Modifier.size(18.dp))
-                            else -> Icon(Icons.Default.PlayArrow, contentDescription = "Start", modifier = Modifier.size(20.dp))
+                            timer.ringing -> Icon(HaIcons.Stop, contentDescription = stringResource(R.string.common_stop), modifier = Modifier.size(18.dp))
+                            timer.running -> Icon(HaIcons.Pause, contentDescription = stringResource(R.string.common_pause), modifier = Modifier.size(18.dp))
+                            else -> Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.common_start), modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -280,7 +281,7 @@ private fun TimerCard(
                     Text("+1m", fontSize = 12.sp)
                 }
                 IconButton(onClick = onReset, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Reset", modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.common_reset), modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -302,7 +303,7 @@ private fun NewTimerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("New timer", "Nieuwe timer")) },
+        title = { Text(stringResource(R.string.timers_new)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -317,21 +318,21 @@ private fun NewTimerDialog(
                     OutlinedTextField(
                         value = hours,
                         onValueChange = { hours = it.filter(Char::isDigit).take(2) },
-                        label = { Text(tr("Hrs", "Uur")) },
+                        label = { Text(stringResource(R.string.timers_hrs)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = minutes,
                         onValueChange = { minutes = it.filter(Char::isDigit).take(2) },
-                        label = { Text("Min") },
+                        label = { Text(stringResource(R.string.timers_min)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = seconds,
                         onValueChange = { seconds = it.filter(Char::isDigit).take(2) },
-                        label = { Text("Sec") },
+                        label = { Text(stringResource(R.string.timers_sec)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -339,7 +340,7 @@ private fun NewTimerDialog(
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
-                    label = { Text(tr("Name", "Naam")) },
+                    label = { Text(stringResource(R.string.common_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -349,12 +350,12 @@ private fun NewTimerDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            tr("Announce on speaker", "Omroepen via speaker"),
+                            stringResource(R.string.timers_announce_speaker),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         if (!voiceConfigured) {
                             Text(
-                                tr("Not configured", "Niet ingesteld"),
+                                stringResource(R.string.timers_not_configured),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -379,11 +380,11 @@ private fun NewTimerDialog(
                     }
                 },
             ) {
-                Text(tr("Start", "Starten"))
+                Text(stringResource(R.string.common_start))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Cancel", "Annuleren")) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         },
     )
 }

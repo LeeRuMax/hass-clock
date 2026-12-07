@@ -12,9 +12,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.data.ClockState
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.MusicAssistantClient
@@ -24,7 +26,6 @@ import io.github.leerumax.hassclock.ui.components.HaIcons
 import io.github.leerumax.hassclock.ui.components.HaSegmentedRow
 import io.github.leerumax.hassclock.ui.components.SegmentOption
 import io.github.leerumax.hassclock.ui.theme.HaBlue
-import io.github.leerumax.hassclock.ui.theme.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -129,13 +130,13 @@ fun MusicAssistantPickerDialog(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     ) {
                         listOf(
-                            tr("Playlists", "Lijsten"),
-                            "Radio",
-                            "Albums",
-                            tr("Tracks", "Nummers"),
-                            tr("Artists", "Artiesten"),
-                            "Podcasts",
-                            tr("Search", "Zoek"),
+                            stringResource(R.string.picker_playlists),
+                            stringResource(R.string.picker_radio),
+                            stringResource(R.string.picker_albums),
+                            stringResource(R.string.picker_tracks),
+                            stringResource(R.string.picker_artists),
+                            stringResource(R.string.picker_podcasts),
+                            stringResource(R.string.common_search),
                         ).forEachIndexed { idx, lbl ->
                             FilterChip(selected = activeTab == idx, onClick = { activeTab = idx }, label = { Text(lbl, maxLines = 1) })
                         }
@@ -145,8 +146,8 @@ fun MusicAssistantPickerDialog(
                         Spacer(Modifier.height(6.dp))
                         HaSegmentedRow(
                             options = listOf(
-                                SegmentOption(false, tr("Recent", "Recent")),
-                                SegmentOption(true, tr("Favorites", "Favorieten")),
+                                SegmentOption(false, stringResource(R.string.picker_recent)),
+                                SegmentOption(true, stringResource(R.string.picker_favorites)),
                             ),
                             selected = favoritesOnly,
                             onSelect = { favoritesOnly = it },
@@ -157,18 +158,18 @@ fun MusicAssistantPickerDialog(
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
-                                placeholder = { Text(tr("Search...", "Zoeken...")) },
+                                placeholder = { Text(stringResource(R.string.common_search_hint)) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
                             Spacer(Modifier.width(6.dp))
-                            Button(onClick = { loadTab(6, false) }) { Text(tr("Go", "Zoek")) }
+                            Button(onClick = { loadTab(6, false) }) { Text(stringResource(R.string.common_go)) }
                         }
                         Spacer(Modifier.height(6.dp))
                         HaSegmentedRow(
                             options = listOf(
-                                SegmentOption(false, tr("All services", "Alle diensten")),
-                                SegmentOption(true, tr("Library", "Bibliotheek")),
+                                SegmentOption(false, stringResource(R.string.picker_all_services)),
+                                SegmentOption(true, stringResource(R.string.picker_library)),
                             ),
                             selected = searchLibraryOnly,
                             onSelect = {
@@ -203,11 +204,11 @@ fun MusicAssistantPickerDialog(
                     } else onDismiss()
                 },
             ) {
-                Text(tr("Use", "Gebruik"))
+                Text(stringResource(R.string.common_use))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Cancel", "Annuleren")) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         },
     )
 }
@@ -265,7 +266,7 @@ private fun PasteMaUriBox(
     OutlinedTextField(
         value = title,
         onValueChange = onTitleChange,
-        label = { Text(tr("Name", "Naam")) },
+        label = { Text(stringResource(R.string.common_name)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )

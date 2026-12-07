@@ -18,12 +18,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.ui.theme.HaBlue
 import io.github.leerumax.hassclock.ui.theme.SunriseAmber
-import io.github.leerumax.hassclock.ui.theme.tr
 import kotlin.math.*
 
 /**
@@ -205,7 +206,7 @@ fun BedtimeArcSlider(
 
         Spacer(Modifier.height(4.dp))
         Text(
-            text = tr("${durH}h ${durM}m", "$durH u $durM min"),
+            text = stringResource(R.string.sleep_duration_hm, durH, durM),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
         )

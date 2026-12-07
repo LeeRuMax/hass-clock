@@ -7,11 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import io.github.leerumax.hassclock.MainActivity
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HaClient
 import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.model.BedtimeConfig
+import io.github.leerumax.hassclock.util.LocaleHelper
 import io.github.leerumax.hassclock.widget.ClockWidgets
 import java.time.Instant
 import java.time.ZoneId
@@ -141,6 +143,19 @@ object AlarmScheduler {
                 hours > 0 -> "${hours}h ${mins}m"
                 else -> "${mins}m"
             }
+        }
+    }
+
+    fun formatTimeUntil(context: Context, triggerMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
+        val lctx = LocaleHelper.localizedContext(context)
+        val diffMin = ((triggerMillis - nowMillis).coerceAtLeast(0L) + 59_999L) / 60_000L
+        val days = (diffMin / (24 * 60)).toInt()
+        val hours = ((diffMin % (24 * 60)) / 60).toInt()
+        val mins = (diffMin % 60).toInt()
+        return when {
+            days > 0 -> lctx.getString(R.string.time_until_days_hours_mins, days, hours, mins)
+            hours > 0 -> lctx.getString(R.string.time_until_hours_mins, hours, mins)
+            else -> lctx.getString(R.string.time_until_mins, mins)
         }
     }
 
@@ -364,6 +379,20 @@ object AlarmScheduler {
         }
     }
 
+    fun dayShortLabel(context: Context, isoDay: Int): String {
+        val lctx = LocaleHelper.localizedContext(context)
+        return when (isoDay) {
+            1 -> lctx.getString(R.string.day_short_mon)
+            2 -> lctx.getString(R.string.day_short_tue)
+            3 -> lctx.getString(R.string.day_short_wed)
+            4 -> lctx.getString(R.string.day_short_thu)
+            5 -> lctx.getString(R.string.day_short_fri)
+            6 -> lctx.getString(R.string.day_short_sat)
+            7 -> lctx.getString(R.string.day_short_sun)
+            else -> "?"
+        }
+    }
+
     fun formatDaysSummary(days: Set<Int>, dutch: Boolean): String {
         if (days.isEmpty()) return if (dutch) "Eenmalig" else "Once"
         if (days.size == 7) return if (dutch) "Elke dag" else "Every day"
@@ -372,5 +401,26 @@ object AlarmScheduler {
         val names = if (dutch) arrayOf("", "Ma", "Di", "Wo", "Do", "Vr", "Za", "Zo")
         else arrayOf("", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
         return days.sorted().joinToString(", ") { names.getOrElse(it) { "" } }
+    }
+
+    fun formatDaysSummary(context: Context, days: Set<Int>): String {
+        val lctx = LocaleHelper.localizedContext(context)
+        if (days.isEmpty()) return lctx.getString(R.string.days_once)
+        if (days.size == 7) return lctx.getString(R.string.days_every_day)
+        if (days == setOf(1, 2, 3, 4, 5)) return lctx.getString(R.string.days_weekdays)
+        if (days == setOf(6, 7)) return lctx.getString(R.string.days_weekends)
+        val abbrIds = intArrayOf(
+            0,
+            R.string.day_abbr_mon,
+            R.string.day_abbr_tue,
+            R.string.day_abbr_wed,
+            R.string.day_abbr_thu,
+            R.string.day_abbr_fri,
+            R.string.day_abbr_sat,
+            R.string.day_abbr_sun,
+        )
+        return days.sorted().joinToString(", ") { d ->
+            abbrIds.getOrNull(d)?.takeIf { it != 0 }?.let { lctx.getString(it) }.orEmpty()
+        }
     }
 }

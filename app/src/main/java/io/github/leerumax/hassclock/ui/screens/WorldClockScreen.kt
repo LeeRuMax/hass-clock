@@ -16,9 +16,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.alarm.AlarmScheduler
 import io.github.leerumax.hassclock.data.ClockState
 import io.github.leerumax.hassclock.data.ClockStore
@@ -26,7 +28,7 @@ import io.github.leerumax.hassclock.model.WorldCity
 import io.github.leerumax.hassclock.ui.components.HaCard
 import io.github.leerumax.hassclock.ui.components.HaIcons
 import io.github.leerumax.hassclock.ui.theme.HaBlue
-import io.github.leerumax.hassclock.ui.theme.tr
+import io.github.leerumax.hassclock.util.LocaleHelper
 import io.github.leerumax.hassclock.widget.ClockWidgets
 import kotlinx.coroutines.delay
 import java.time.ZoneId
@@ -52,8 +54,8 @@ fun WorldClockScreen(
     }
 
     val nextAlarm = remember(state.alarms, now.minute) { AlarmScheduler.findNextAlarm(state.alarms, now) }
-    val locale = Locale.getDefault()
-    val timeFmt = remember(state.settings.showSecondsOnWorldClock) {
+    val locale = remember(ctx) { LocaleHelper.activeLocale(ctx) }
+    val timeFmt = remember(state.settings.showSecondsOnWorldClock, locale) {
         DateTimeFormatter.ofPattern(if (state.settings.showSecondsOnWorldClock) "HH:mm:ss" else "HH:mm", locale)
     }
     val dateFmt = remember(locale) { DateTimeFormatter.ofPattern("EEE d MMM", locale) }
@@ -69,7 +71,7 @@ fun WorldClockScreen(
             item {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        tr("World Clock", "Wereldklok"),
+                        stringResource(R.string.tab_world),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
@@ -77,7 +79,7 @@ fun WorldClockScreen(
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             Icons.Default.Settings,
-                            contentDescription = tr("Settings", "Instellingen"),
+                            contentDescription = stringResource(R.string.common_settings),
                             tint = if (state.haConfig.isConfigured) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -108,7 +110,7 @@ fun WorldClockScreen(
                                     Icon(HaIcons.Alarm, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text(
-                                        text = AlarmScheduler.formatWidgetAlarmLabel(nextAlarm.triggerMillis),
+                                        text = AlarmScheduler.formatWidgetAlarmLabel(nextAlarm.triggerMillis, locale),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
@@ -132,7 +134,7 @@ fun WorldClockScreen(
                         modifier = Modifier.fillMaxWidth().padding(top = 28.dp),
                     ) {
                         Text(
-                            tr("No cities", "Geen steden toegevoegd"),
+                            stringResource(R.string.world_no_cities),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -145,21 +147,21 @@ fun WorldClockScreen(
                     val diffHours = diffMin / 60
                     val diffRemMin = kotlin.math.abs(diffMin % 60)
                     val diffLabel = when {
-                        diffMin == 0 -> tr("Local time", "Lokale tijd")
+                        diffMin == 0 -> stringResource(R.string.world_local_time)
                         diffMin > 0 -> {
                             val hStr = if (diffRemMin == 0) "$diffHours" else "$diffHours:${"%02d".format(diffRemMin)}"
-                            tr("+$hStr h", "+$hStr uur")
+                            stringResource(R.string.world_offset_plus, hStr)
                         }
                         else -> {
                             val hAbs = kotlin.math.abs(diffHours)
                             val hStr = if (diffRemMin == 0) "$hAbs" else "$hAbs:${"%02d".format(diffRemMin)}"
-                            tr("-$hStr h", "-$hStr uur")
+                            stringResource(R.string.world_offset_minus, hStr)
                         }
                     }
                     val dayDelta = when {
-                        cityTime.toLocalDate().isAfter(now.toLocalDate()) -> tr("Tomorrow", "Morgen")
-                        cityTime.toLocalDate().isBefore(now.toLocalDate()) -> tr("Yesterday", "Gisteren")
-                        else -> tr("Today", "Vandaag")
+                        cityTime.toLocalDate().isAfter(now.toLocalDate()) -> stringResource(R.string.world_tomorrow)
+                        cityTime.toLocalDate().isBefore(now.toLocalDate()) -> stringResource(R.string.world_yesterday)
+                        else -> stringResource(R.string.world_today)
                     }
 
                     HaCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
@@ -185,7 +187,7 @@ fun WorldClockScreen(
                                 },
                                 modifier = Modifier.size(32.dp),
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = tr("Remove", "Verwijderen"), modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_remove), modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -200,7 +202,7 @@ fun WorldClockScreen(
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp).size(56.dp),
         ) {
-            Icon(Icons.Default.Add, contentDescription = tr("Add city", "Stad toevoegen"), modifier = Modifier.size(26.dp))
+            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.world_add_city), modifier = Modifier.size(26.dp))
         }
     }
 
@@ -223,44 +225,48 @@ private fun AddCityDialog(
     onSelect: (WorldCity) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val ctx = LocalContext.current
+    val locale = remember(ctx) { LocaleHelper.activeLocale(ctx) }
+    val utcLabel = stringResource(R.string.world_universal_time)
     var query by remember { mutableStateOf("") }
-    val allZones = remember {
+    val allZones = remember(locale, utcLabel) {
+        fun country(iso: String) = Locale.Builder().setRegion(iso).build().getDisplayCountry(locale)
         val popular = listOf(
-            WorldCity("Europe/Amsterdam", "Amsterdam", "Netherlands"),
-            WorldCity("Europe/London", "London", "United Kingdom"),
-            WorldCity("Europe/Dublin", "Dublin", "Ireland"),
-            WorldCity("Europe/Brussels", "Brussels", "Belgium"),
-            WorldCity("Europe/Paris", "Paris", "France"),
-            WorldCity("Europe/Berlin", "Berlin", "Germany"),
-            WorldCity("Europe/Madrid", "Madrid", "Spain"),
-            WorldCity("Europe/Rome", "Rome", "Italy"),
-            WorldCity("Europe/Lisbon", "Lisbon", "Portugal"),
-            WorldCity("Europe/Zurich", "Zurich", "Switzerland"),
-            WorldCity("Europe/Athens", "Athens", "Greece"),
-            WorldCity("Europe/Stockholm", "Stockholm", "Sweden"),
-            WorldCity("America/New_York", "New York", "USA"),
-            WorldCity("America/Chicago", "Chicago", "USA"),
-            WorldCity("America/Denver", "Denver", "USA"),
-            WorldCity("America/Los_Angeles", "Los Angeles", "USA"),
-            WorldCity("America/Toronto", "Toronto", "Canada"),
-            WorldCity("America/Vancouver", "Vancouver", "Canada"),
-            WorldCity("America/Sao_Paulo", "São Paulo", "Brazil"),
-            WorldCity("America/Mexico_City", "Mexico City", "Mexico"),
-            WorldCity("America/Curacao", "Curaçao", "Caribbean"),
-            WorldCity("Asia/Dubai", "Dubai", "UAE"),
-            WorldCity("Asia/Kolkata", "Mumbai / Delhi", "India"),
-            WorldCity("Asia/Bangkok", "Bangkok", "Thailand"),
-            WorldCity("Asia/Singapore", "Singapore", "Singapore"),
-            WorldCity("Asia/Hong_Kong", "Hong Kong", "China"),
-            WorldCity("Asia/Shanghai", "Shanghai", "China"),
-            WorldCity("Asia/Tokyo", "Tokyo", "Japan"),
-            WorldCity("Asia/Seoul", "Seoul", "South Korea"),
-            WorldCity("Australia/Sydney", "Sydney", "Australia"),
-            WorldCity("Australia/Melbourne", "Melbourne", "Australia"),
-            WorldCity("Pacific/Auckland", "Auckland", "New Zealand"),
-            WorldCity("Africa/Johannesburg", "Johannesburg", "South Africa"),
-            WorldCity("Africa/Cairo", "Cairo", "Egypt"),
-            WorldCity("UTC", "UTC", "Universal Time"),
+            WorldCity("Europe/Amsterdam", "Amsterdam", country("NL")),
+            WorldCity("Europe/London", "London", country("GB")),
+            WorldCity("Europe/Dublin", "Dublin", country("IE")),
+            WorldCity("Europe/Brussels", "Brussels", country("BE")),
+            WorldCity("Europe/Paris", "Paris", country("FR")),
+            WorldCity("Europe/Berlin", "Berlin", country("DE")),
+            WorldCity("Europe/Madrid", "Madrid", country("ES")),
+            WorldCity("Europe/Rome", "Rome", country("IT")),
+            WorldCity("Europe/Lisbon", "Lisbon", country("PT")),
+            WorldCity("Europe/Zurich", "Zurich", country("CH")),
+            WorldCity("Europe/Athens", "Athens", country("GR")),
+            WorldCity("Europe/Stockholm", "Stockholm", country("SE")),
+            WorldCity("America/New_York", "New York", country("US")),
+            WorldCity("America/Chicago", "Chicago", country("US")),
+            WorldCity("America/Denver", "Denver", country("US")),
+            WorldCity("America/Los_Angeles", "Los Angeles", country("US")),
+            WorldCity("America/Toronto", "Toronto", country("CA")),
+            WorldCity("America/Vancouver", "Vancouver", country("CA")),
+            WorldCity("America/Sao_Paulo", "São Paulo", country("BR")),
+            WorldCity("America/Mexico_City", "Mexico City", country("MX")),
+            WorldCity("America/Curacao", "Curaçao", country("CW")),
+            WorldCity("Asia/Dubai", "Dubai", country("AE")),
+            WorldCity("Asia/Kolkata", "Mumbai / Delhi", country("IN")),
+            WorldCity("Asia/Bangkok", "Bangkok", country("TH")),
+            WorldCity("Asia/Singapore", "Singapore", country("SG")),
+            WorldCity("Asia/Hong_Kong", "Hong Kong", country("HK")),
+            WorldCity("Asia/Shanghai", "Shanghai", country("CN")),
+            WorldCity("Asia/Tokyo", "Tokyo", country("JP")),
+            WorldCity("Asia/Seoul", "Seoul", country("KR")),
+            WorldCity("Australia/Sydney", "Sydney", country("AU")),
+            WorldCity("Australia/Melbourne", "Melbourne", country("AU")),
+            WorldCity("Pacific/Auckland", "Auckland", country("NZ")),
+            WorldCity("Africa/Johannesburg", "Johannesburg", country("ZA")),
+            WorldCity("Africa/Cairo", "Cairo", country("EG")),
+            WorldCity("UTC", "UTC", utcLabel),
         )
         val popIds = popular.map { it.zoneId }.toSet()
         val extra = ZoneId.getAvailableZoneIds()
@@ -275,7 +281,7 @@ private fun AddCityDialog(
     }
 
     val q = query.trim()
-    val filtered = remember(q, existing) {
+    val filtered = remember(q, existing, allZones) {
         allZones.filter {
             it.zoneId !in existing && (
                 q.isEmpty() ||
@@ -288,13 +294,13 @@ private fun AddCityDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Add city", "Stad toevoegen")) },
+        title = { Text(stringResource(R.string.world_add_city)) },
         text = {
             Column(modifier = Modifier.heightIn(max = 420.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(tr("Search city...", "Zoek stad...")) },
+                    placeholder = { Text(stringResource(R.string.world_search_city)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -322,7 +328,7 @@ private fun AddCityDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Close", "Sluiten")) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
         },
     )
 }

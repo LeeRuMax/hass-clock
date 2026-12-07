@@ -17,13 +17,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.data.ClockState
 import io.github.leerumax.hassclock.ui.components.HaCard
 import io.github.leerumax.hassclock.ui.theme.HaBlue
-import io.github.leerumax.hassclock.ui.theme.tr
 import io.github.leerumax.hassclock.widget.ClockWidgets
 import io.github.leerumax.hassclock.widget.WidgetPrefs
 import io.github.leerumax.hassclock.widget.WidgetStopwatchState
@@ -62,7 +63,7 @@ fun StopwatchScreen(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                tr("Stopwatch", "Stopwatch"),
+                stringResource(R.string.widget_stopwatch_label),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
@@ -70,7 +71,7 @@ fun StopwatchScreen(
             IconButton(onClick = onOpenSettings) {
                 Icon(
                     Icons.Default.Settings,
-                    contentDescription = tr("Settings", "Instellingen"),
+                    contentDescription = stringResource(R.string.common_settings),
                     tint = if (state.haConfig.isConfigured) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -159,7 +160,10 @@ fun StopwatchScreen(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f).height(52.dp),
             ) {
-                Text(if (sw.running) tr("Lap", "Ronde") else tr("Reset", "Reset"), fontSize = 15.sp)
+                Text(
+                    stringResource(if (sw.running) R.string.stopwatch_lap else R.string.common_reset),
+                    fontSize = 15.sp,
+                )
             }
 
             Button(
@@ -172,11 +176,13 @@ fun StopwatchScreen(
                 modifier = Modifier.weight(1f).height(52.dp),
             ) {
                 Text(
-                    when {
-                        sw.running -> tr("Pause", "Pauze")
-                        displayMs > 0L -> tr("Resume", "Hervat")
-                        else -> tr("Start", "Starten")
-                    },
+                    stringResource(
+                        when {
+                            sw.running -> R.string.common_pause
+                            displayMs > 0L -> R.string.common_resume
+                            else -> R.string.common_start
+                        }
+                    ),
                     fontSize = 15.sp,
                 )
             }

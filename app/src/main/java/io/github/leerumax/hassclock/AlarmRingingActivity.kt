@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,12 +39,11 @@ import io.github.leerumax.hassclock.ui.theme.HaBlue
 import io.github.leerumax.hassclock.ui.theme.HaError
 import io.github.leerumax.hassclock.ui.theme.HassClockTheme
 import io.github.leerumax.hassclock.ui.theme.SunriseAmber
-import io.github.leerumax.hassclock.ui.theme.tr
+import io.github.leerumax.hassclock.util.LocaleHelper
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class AlarmRingingActivity : ComponentActivity() {
 
@@ -63,6 +63,10 @@ class AlarmRingingActivity : ComponentActivity() {
                 else -> finish()
             }
         }
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,8 +101,8 @@ class AlarmRingingActivity : ComponentActivity() {
 
         val nowTime = LocalTime.now()
         val timeText = alarm?.formattedTime() ?: "%02d:%02d".format(nowTime.hour, nowTime.minute)
-        val dateText = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()))
-        val label = alarm?.label?.ifBlank { tr("Alarm", "Wekker") } ?: tr("Alarm", "Wekker")
+        val dateText = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE d MMM", LocaleHelper.activeLocale(this)))
+        val label = alarm?.label?.ifBlank { getString(R.string.alarm_single) } ?: getString(R.string.alarm_single)
         val canSnooze = alarm?.snoozeEnabled ?: true
         val snoozeMin = alarm?.snoozeMinutes ?: 10
         val nfcName = alarm?.requireNfcTagName?.ifBlank { requiredNfcTagId } ?: ""
@@ -176,7 +180,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                     Icon(HaIcons.HomeAssistant, contentDescription = null, tint = HaBlue, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = haButtonLabel.ifBlank { tr("HA button active", "HA-knop actief") },
+                                        text = haButtonLabel.ifBlank { stringResource(R.string.alarm_ringing_ha_button_active) },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = Color.White.copy(alpha = 0.8f),
                                     )
@@ -201,7 +205,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                                 ) {
                                     Text(
-                                        text = tr("Scan NFC tag to dismiss", "Scan NFC-tag om uit te zetten"),
+                                        text = stringResource(R.string.alarm_ringing_scan_nfc),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = SunriseAmber,
@@ -249,7 +253,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                         )
                                     }
                                     Text(
-                                        text = tr("Hold 5s for emergency stop", "5s ingedrukt houden (noodstop)"),
+                                        text = stringResource(R.string.alarm_ringing_hold_emergency),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = Color.White.copy(alpha = 0.85f),
                                         modifier = Modifier.align(Alignment.Center),
@@ -263,7 +267,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                 colors = ButtonDefaults.buttonColors(containerColor = HaBlue, contentColor = Color(0xFF001E2E)),
                                 modifier = Modifier.fillMaxWidth().height(64.dp),
                             ) {
-                                Text(tr("Dismiss", "Wekker uitzetten"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.alarm_ringing_dismiss), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
 
@@ -274,7 +278,7 @@ class AlarmRingingActivity : ComponentActivity() {
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                                 modifier = Modifier.fillMaxWidth().height(56.dp),
                             ) {
-                                Text(tr("Snooze $snoozeMin min", "$snoozeMin min sluimeren"), fontSize = 16.sp)
+                                Text(stringResource(R.string.alarm_ringing_snooze_min, snoozeMin), fontSize = 16.sp)
                             }
                         }
                     }
@@ -308,8 +312,7 @@ class AlarmRingingActivity : ComponentActivity() {
             if (tagId.equals(requiredNfcTagId, ignoreCase = true)) {
                 sendServiceAction(AlarmService.ACTION_DISMISS)
             } else {
-                val dutch = Locale.getDefault().language == "nl"
-                nfcFeedback = if (dutch) "Andere NFC-tag ($tagId)" else "Different NFC tag ($tagId)"
+                nfcFeedback = getString(R.string.alarm_ringing_wrong_nfc, tagId)
             }
         }
     }

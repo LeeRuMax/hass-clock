@@ -1,0 +1,412 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widgets & Picker -->
+    <string name="next_alarm">Prochaine alarme</string>
+    <string name="sleep_short">Sommeil</string>
+
+    <string name="widget_digital_label">Numérique</string>
+    <string name="widget_digital_desc">Horloge numérique pilule avec date et prochaine alarme</string>
+
+    <string name="widget_stacked_label">Empilée</string>
+    <string name="widget_stacked_desc">Grande horloge numérique empilée avec date et alarme</string>
+
+    <string name="widget_analog_label">Analogique</string>
+    <string name="widget_analog_desc">Cadran d\'horloge analogique</string>
+
+    <string name="widget_alarm_label">Alarme</string>
+    <string name="widget_alarm_desc">Carte d\'alarme rapide avec bouton marche/arrêt</string>
+
+    <string name="widget_compact_label">Barre d\'horloge + Sommeil</string>
+    <string name="widget_compact_desc">Horloge numérique large avec alarme et mode sommeil</string>
+
+    <string name="widget_world_label">Double numérique / Monde</string>
+    <string name="widget_world_desc">Deux villes du monde côte à côte</string>
+
+    <string name="widget_dual_analog_label">Double analogique</string>
+    <string name="widget_dual_analog_desc">Deux horloges mondiales analogiques jour/nuit</string>
+
+    <string name="widget_stopwatch_label">Chronomètre</string>
+    <string name="widget_stopwatch_desc">Chronomètre interactif avec démarrage et remise à zéro</string>
+
+    <string name="widget_no_alarm">Aucune alarme</string>
+    <string name="widget_sleep_on">Sommeil : Oui</string>
+    <string name="widget_settings_title">Paramètres du widget</string>
+    <string name="widget_appearance">Apparence</string>
+    <string name="widget_style_dark">Sombre</string>
+    <string name="widget_style_light">Clair</string>
+    <string name="widget_style_clear">Transp.</string>
+    <string name="widget_next_active_alarm">Prochaine alarme active</string>
+    <string name="widget_cities">Villes</string>
+    <string name="widget_city_1">Ville 1</string>
+    <string name="widget_city_2">Ville 2</string>
+    <string name="widget_offset_format">%1$s%2$s h</string>
+    <string name="widget_preview_date">ven 4 déc</string>
+    <string name="widget_preview_next_alarm">sam 07:00</string>
+    <string name="widget_preview_weekdays">L M M J V</string>
+    <string name="widget_preview_offset_minus_1">-1 h</string>
+    <string name="widget_preview_offset_minus_6">-6 h</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_alarms">Alarmes</string>
+    <string name="tab_clock">Horloge</string>
+    <string name="tab_world">Horloge mondiale</string>
+    <string name="tab_timers">Minuteurs</string>
+    <string name="tab_stopwatch">Chrono</string>
+    <string name="tab_bedtime">Coucher</string>
+
+    <!-- Common -->
+    <string name="common_settings">Paramètres</string>
+    <string name="common_save">Enregistrer</string>
+    <string name="common_ok">OK</string>
+    <string name="common_cancel">Annuler</string>
+    <string name="common_close">Fermer</string>
+    <string name="common_apply">Appliquer</string>
+    <string name="common_clear">Effacer</string>
+    <string name="common_delete">Supprimer</string>
+    <string name="common_remove">Retirer</string>
+    <string name="common_back">Retour</string>
+    <string name="common_use">Utiliser</string>
+    <string name="common_open">Ouvrir</string>
+    <string name="common_none">Aucun</string>
+    <string name="common_off">Désactivé</string>
+    <string name="common_on">Activé</string>
+    <string name="common_on_upper">ON</string>
+    <string name="common_off_upper">OFF</string>
+    <string name="common_default">Par défaut</string>
+    <string name="common_other">Autres</string>
+    <string name="common_other_count">Autres (%1$d)</string>
+    <string name="common_name">Nom</string>
+    <string name="common_choose">Choisir</string>
+    <string name="common_filter_hint">Filtrer...</string>
+    <string name="common_search_hint">Rechercher...</string>
+    <string name="common_search">Recherche</string>
+    <string name="common_go">OK</string>
+    <string name="common_refresh">Actualiser</string>
+    <string name="common_refresh_short">Actualiser</string>
+    <string name="common_copy">Copier</string>
+    <string name="common_copied">Copié</string>
+    <string name="common_saved">Enregistré</string>
+    <string name="common_start">Démarrer</string>
+    <string name="common_stop">Arrêter</string>
+    <string name="common_pause">Pause</string>
+    <string name="common_resume">Reprendre</string>
+    <string name="common_reset">Réinitialiser</string>
+    <string name="common_play">Lire</string>
+    <string name="common_phone">Téléphone</string>
+    <string name="common_this_phone">Ce téléphone</string>
+    <string name="common_speaker">Enceinte</string>
+    <string name="common_speakers">Enceintes</string>
+    <string name="common_no_ha">Sans HA</string>
+    <string name="common_not_connected">Non connecté</string>
+    <string name="common_connected">Connecté</string>
+    <string name="common_optional">Optionnel</string>
+    <string name="common_active">Actif</string>
+    <string name="common_active_lower">actif</string>
+    <string name="common_offline">hors ligne</string>
+    <string name="common_set_time">Régler l\'heure</string>
+    <string name="common_ha_unreachable">HA inaccessible</string>
+    <string name="common_speaker_unavailable">Enceinte indisponible</string>
+    <string name="common_header">En-tête</string>
+
+    <!-- Days & Relative Time -->
+    <string name="default_wake_label">Réveil</string>
+    <string name="day_short_mon">L</string>
+    <string name="day_short_tue">M</string>
+    <string name="day_short_wed">M</string>
+    <string name="day_short_thu">J</string>
+    <string name="day_short_fri">V</string>
+    <string name="day_short_sat">S</string>
+    <string name="day_short_sun">D</string>
+    <string name="day_abbr_mon">Lun</string>
+    <string name="day_abbr_tue">Mar</string>
+    <string name="day_abbr_wed">Mer</string>
+    <string name="day_abbr_thu">Jeu</string>
+    <string name="day_abbr_fri">Ven</string>
+    <string name="day_abbr_sat">Sam</string>
+    <string name="day_abbr_sun">Dim</string>
+    <string name="days_once">Une fois</string>
+    <string name="days_every_day">Tous les jours</string>
+    <string name="days_weekdays">Jours ouvrés</string>
+    <string name="days_weekends">Week-end</string>
+    <string name="time_until_days_hours_mins">%1$dj %2$dh %3$dmin</string>
+    <string name="time_until_hours_mins">%1$dh %2$dmin</string>
+    <string name="time_until_mins">%1$d min</string>
+    <string name="sleep_duration_hm">%1$dh %2$dmin</string>
+    <string name="duration_minutes_full">%1$d min</string>
+
+    <!-- Plurals -->
+    <plurals name="count_lights">
+        <item quantity="one">%d lampe</item>
+        <item quantity="many">%d lampes</item>
+        <item quantity="other">%d lampes</item>
+    </plurals>
+    <plurals name="count_rooms">
+        <item quantity="one">%d pièce</item>
+        <item quantity="many">%d pièces</item>
+        <item quantity="other">%d pièces</item>
+    </plurals>
+    <plurals name="count_groups">
+        <item quantity="one">%d groupe</item>
+        <item quantity="many">%d groupes</item>
+        <item quantity="other">%d groupes</item>
+    </plurals>
+    <plurals name="count_actions">
+        <item quantity="one">%d action</item>
+        <item quantity="many">%d actions</item>
+        <item quantity="other">%d actions</item>
+    </plurals>
+    <plurals name="spoken_hours">
+        <item quantity="one">%d heure</item>
+        <item quantity="many">%d heures</item>
+        <item quantity="other">%d heures</item>
+    </plurals>
+    <plurals name="spoken_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="many">%d minutes</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="spoken_seconds">
+        <item quantity="one">%d seconde</item>
+        <item quantity="many">%d secondes</item>
+        <item quantity="other">%d secondes</item>
+    </plurals>
+
+    <!-- Alarms Screen & Ringing Activity -->
+    <string name="alarms_next_in">Prochaine dans %1$s</string>
+    <string name="alarms_none_active">Aucune alarme active</string>
+    <string name="alarms_section_wakeup">Réveil</string>
+    <string name="alarms_section_other">Autres alarmes</string>
+    <string name="alarms_add">Ajouter une alarme</string>
+    <string name="alarms_select_lights">Choisir lampes</string>
+    <string name="alarms_skip_next">Ignorer la suivante</string>
+    <string name="alarms_skipped_restore">Ignorée • Rétablir</string>
+    <string name="alarm_single">Alarme</string>
+    <string name="alarm_new">Nouvelle alarme</string>
+    <string name="alarm_ringing_ha_button_active">Bouton HA actif</string>
+    <string name="alarm_ringing_scan_nfc">Scannez le tag NFC pour arrêter</string>
+    <string name="alarm_ringing_hold_emergency">Maintenir 5 s (arrêt d\'urgence)</string>
+    <string name="alarm_ringing_dismiss">Arrêter l\'alarme</string>
+    <string name="alarm_ringing_snooze_min">Répéter (%1$d min)</string>
+    <string name="alarm_ringing_wrong_nfc">Autre tag NFC (%1$s)</string>
+
+    <!-- Alarm Editor & Pickers -->
+    <string name="editor_speaker_volume">Enceinte et volume</string>
+    <string name="editor_volume">Volume</string>
+    <string name="editor_fade_in">Fondu progressif</string>
+    <string name="editor_sound_music">Son et musique</string>
+    <string name="editor_source_ma">Musique (MA)</string>
+    <string name="editor_ringtone">Sonnerie</string>
+    <string name="editor_shuffle">Aléatoire</string>
+    <string name="editor_radio_mode">Mode radio</string>
+    <string name="editor_vibrate">Vibrer</string>
+    <string name="editor_test_sound">Tester le son (5 s)</string>
+    <string name="editor_stop_preview">Arrêter le test</string>
+    <string name="editor_wakeup_light">Éveil lumière</string>
+    <string name="editor_no_lights">Aucune lampe</string>
+    <string name="editor_sunrise_lights">Allumage progressif</string>
+    <string name="editor_none_selected">Aucune sélection</string>
+    <string name="editor_rooms_lights">Pièces et lampes</string>
+    <string name="editor_duration">Durée</string>
+    <string name="editor_brightness">Luminosité</string>
+    <string name="editor_color_lights_sunrise">Lampes couleur : lever du soleil</string>
+    <string name="editor_change_color_temp">Changer la température de couleur</string>
+    <string name="editor_start_warmth">Début (chaud)</string>
+    <string name="editor_end_warmth">Fin (plus froid)</string>
+    <string name="editor_white_lights_support">Les lampes sélectionnées gèrent %1$d–%2$d K</string>
+    <string name="editor_ha_actions">Actions Home Assistant</string>
+    <string name="editor_on_ring">À la sonnerie</string>
+    <string name="editor_on_dismiss">À l\'arrêt</string>
+    <string name="editor_snooze">Répétition</string>
+    <string name="editor_snooze_short">Répéter</string>
+    <string name="editor_smart_skip_dismiss">Saut intelligent et arrêt</string>
+    <string name="editor_auto_skip_ha">Saut auto (HA)</string>
+    <string name="editor_nfc_tag">Tag NFC d\'arrêt</string>
+    <string name="editor_nfc_dialog_title">Tag NFC</string>
+    <string name="editor_physical_ha_button">Bouton physique HA</string>
+    <string name="editor_default_settings">Par défaut (Paramètres)</string>
+    <string name="editor_delete_alarm">Supprimer l\'alarme</string>
+    <string name="picker_no_active_devices">Aucun appareil actif</string>
+    <string name="picker_speaker_groups">Groupes d\'enceintes</string>
+    <string name="picker_playlists">Playlists</string>
+    <string name="picker_recent">Récents</string>
+    <string name="picker_favorites">Favoris</string>
+    <string name="picker_albums">Albums</string>
+    <string name="picker_tracks">Titres</string>
+    <string name="picker_artists">Artistes</string>
+    <string name="picker_podcasts">Podcasts</string>
+    <string name="picker_radio">Radio</string>
+    <string name="picker_liked">Aimés</string>
+    <string name="picker_all_services">Tous les services</string>
+    <string name="picker_library">Bibliothèque</string>
+    <string name="picker_selected">Sélectionné</string>
+    <string name="picker_selected_of">%1$d / %2$d sélectionnées</string>
+    <string name="picker_skip_when_state">Ignorer si l\'état est</string>
+    <string name="picker_skip_placeholder">on / off / Vacances</string>
+    <string name="picker_skip_preset_vacation">Vacances</string>
+    <string name="picker_skip_preset_away">Absent</string>
+    <string name="picker_filter_entity">Filtrer une entité...</string>
+    <string name="picker_nfc_hold">Approchez le tag NFC du téléphone</string>
+    <string name="picker_nfc_tag_name">Nom du tag (optionnel)</string>
+    <string name="picker_nfc_tag_placeholder">Salle de bain</string>
+    <string name="light_cap_color">Couleur (lever du soleil RGB)</string>
+    <string name="light_cap_tunable_white">Blanc ajustable (%1$d–%2$d K)</string>
+    <string name="light_cap_dimmable">Intensité variable</string>
+
+    <!-- World Clock -->
+    <string name="world_no_cities">Aucune ville ajoutée</string>
+    <string name="world_local_time">Heure locale</string>
+    <string name="world_local_short">Locale</string>
+    <string name="world_offset_plus">+%1$s h</string>
+    <string name="world_offset_minus">-%1$s h</string>
+    <string name="world_today">Aujourd\'hui</string>
+    <string name="world_tomorrow">Demain</string>
+    <string name="world_yesterday">Hier</string>
+    <string name="world_add_city">Ajouter une ville</string>
+    <string name="world_select_city">Choisir une ville</string>
+    <string name="world_search_city">Rechercher une ville...</string>
+    <string name="world_universal_time">Temps universel</string>
+
+    <!-- Timers & Stopwatch -->
+    <string name="timers_voice_webhook">Annonces vocales actives</string>
+    <string name="timers_voice_satellite">Assist Satellite actif</string>
+    <string name="timers_voice_tts">HA TTS actif</string>
+    <string name="timers_voice_phone_only">Téléphone uniquement</string>
+    <string name="timers_new">Nouveau minuteur</string>
+    <string name="timers_hrs">H</string>
+    <string name="timers_min">Min</string>
+    <string name="timers_sec">Sec</string>
+    <string name="timers_announce_speaker">Annoncer sur l\'enceinte</string>
+    <string name="timers_not_configured">Non configuré</string>
+    <string name="stopwatch_lap">Tour</string>
+
+    <!-- Bedtime -->
+    <string name="bedtime_sleep_active">Mode sommeil actif</string>
+    <string name="bedtime_subtitle">Horaire de sommeil et mode nuit</string>
+    <string name="bedtime_sleep_mode">Mode sommeil</string>
+    <string name="bedtime_turn_on">Activer</string>
+    <string name="bedtime_turn_off">Désactiver</string>
+    <string name="bedtime_schedule">Horaire de sommeil</string>
+    <string name="bedtime_wake_alarm">Alarme de réveil</string>
+    <string name="bedtime_phone_sleep">Mode sommeil du téléphone</string>
+    <string name="bedtime_dnd_access">Accès Ne pas déranger</string>
+    <string name="bedtime_tap_to_grant">Appuyez pour autoriser</string>
+    <string name="bedtime_dnd">Ne pas déranger</string>
+    <string name="bedtime_grayscale">Niveaux de gris</string>
+    <string name="bedtime_dark_mode">Mode sombre</string>
+    <string name="bedtime_dim_wallpaper">Assombrir le fond d\'écran</string>
+    <string name="bedtime_suppress_aod">Désactiver Always-On Display</string>
+    <string name="bedtime_samsung_routines">Samsung Modes et Routines</string>
+    <string name="bedtime_send_routine_notif">Envoyer une notification de routine</string>
+    <string name="bedtime_open_samsung_sleep">Ouvrir Samsung Sommeil</string>
+    <string name="bedtime_at_bedtime">Au coucher</string>
+    <string name="bedtime_at_wakeup">Au réveil</string>
+    <string name="bedtime_sleep_sounds">Sons de sommeil</string>
+    <string name="bedtime_choose_audio">Choisir un audio</string>
+    <string name="bedtime_select_ha_speaker_first">Choisissez d\'abord une enceinte HA</string>
+
+    <!-- Settings -->
+    <string name="settings_ha_local_url">URL locale</string>
+    <string name="settings_ha_backup_url_opt">URL de secours (optionnelle)</string>
+    <string name="settings_ha_external_url_opt">URL externe (optionnelle)</string>
+    <string name="settings_ha_backup_url">URL de secours</string>
+    <string name="settings_hide">Masquer</string>
+    <string name="settings_show">Afficher</string>
+    <string name="settings_scan">Scanner</string>
+    <string name="settings_sync">Synchroniser</string>
+    <string name="settings_syncing">Synchronisation...</string>
+    <string name="settings_syncing_short">En cours...</string>
+    <string name="settings_synced_ha">Synchronisé (HA %1$s)</string>
+    <string name="settings_cap_lights">Lampes</string>
+    <string name="settings_cap_not_found">Introuvable</string>
+    <string name="settings_cap_actions">Actions</string>
+    <string name="settings_cap_room_detection">Détection de pièce</string>
+    <string name="settings_cap_timer_voice">Annonce minuteur</string>
+    <string name="settings_cap_external_url">URL externe</string>
+    <string name="settings_cap_configured">Configurée</string>
+    <string name="settings_cap_physical_buttons">Boutons physiques</string>
+    <string name="settings_cap_not_signed_in">Non connecté</string>
+    <string name="settings_home_away">Maison et extérieur</string>
+    <string name="settings_person">Personne</string>
+    <string name="settings_home_only">Enceintes et lampes à la maison uniquement</string>
+    <string name="settings_away_fallback">Repli hors domicile</string>
+    <string name="settings_away_music_radio">Musique / Radio</string>
+    <string name="settings_away_spotify">Playlist Spotify (extérieur)</string>
+    <string name="settings_btn_control_alarms">Contrôler via bouton HA</string>
+    <string name="settings_btn_entity">Entité bouton</string>
+    <string name="settings_btn_event_only">Événement HA seul</string>
+    <string name="settings_btn_event_only_detail">Événement HA seul (hassclock_alarm_action)</string>
+    <string name="settings_btn_single_press">Appui simple</string>
+    <string name="settings_btn_double_press">Double appui</string>
+    <string name="settings_btn_long_press">Appui long</string>
+    <string name="settings_btn_control_timers">Contrôler aussi les minuteurs</string>
+    <string name="settings_spotify_sign_in">Se connecter à Spotify</string>
+    <string name="settings_spotify_sign_out">Déconnexion</string>
+    <string name="settings_spotify_connecting">Connexion à Spotify...</string>
+    <string name="settings_spotify_connected_user">Spotify connecté (%1$s)</string>
+    <string name="settings_spotify_refreshed">%1$d playlists · %2$d Connect</string>
+    <string name="settings_timer_voice_section">Annonce vocale des minuteurs</string>
+    <string name="settings_webhook_key">Clé</string>
+    <string name="settings_fixed_speaker">Enceinte fixe</string>
+    <string name="settings_silence_phone_announced">Couper le son si annoncé</string>
+    <string name="settings_testing">Test en cours...</string>
+    <string name="settings_spoken">Annoncé</string>
+    <string name="settings_test_announcement">Tester l\'annonce</string>
+    <string name="settings_clock_alarm_section">Horloge et alarme</string>
+    <string name="settings_language">Langue</string>
+    <string name="lang_system_default">Langue du système</string>
+    <string name="settings_show_seconds">Afficher les secondes</string>
+    <string name="settings_auto_silence">Silence automatique après</string>
+    <string name="settings_volume_buttons">Boutons de volume</string>
+    <string name="settings_volume_dismiss">Arrêter</string>
+    <string name="settings_pre_alarm">Pré-notification</string>
+    <string name="settings_turn_off_dnd">Désactiver Ne pas déranger à l\'alarme</string>
+    <string name="settings_sync_next_alarm_ha">Synchroniser prochaine alarme (HA)</string>
+    <string name="settings_sync_next_alarm_title">Synchroniser prochaine alarme</string>
+    <string name="settings_companion_webhook">Webhook HA Companion (optionnel)</string>
+    <string name="settings_save_short">OK</string>
+    <string name="settings_synced_with_ha">Synchronisé avec HA</string>
+    <string name="settings_saved_with_error">Enregistré (%1$s)</string>
+    <string name="settings_backup_restore">Sauvegarde et restauration</string>
+    <string name="settings_include_tokens">Inclure les jetons</string>
+    <string name="settings_export">Exporter</string>
+    <string name="settings_import">Importer</string>
+    <string name="settings_backup_exported">Sauvegarde exportée</string>
+    <string name="settings_export_failed">Échec de l\'exportation</string>
+    <string name="settings_backup_restored">Restauré (%1$d alarmes, %2$d minuteurs)</string>
+    <string name="settings_file_unreadable">Impossible de lire le fichier</string>
+    <string name="settings_invalid_backup">Fichier de sauvegarde HassClock invalide</string>
+    <string name="settings_permissions">Autorisations</string>
+    <string name="settings_perm_exact_alarms">Alarmes exactes</string>
+    <string name="settings_perm_dnd_sleep">Ne pas déranger / Mode sommeil</string>
+
+    <!-- Notifications, Services & Preview -->
+    <string name="notif_channel_alarms">Alarmes</string>
+    <string name="notif_channel_pre_alarm">Alarme à venir</string>
+    <string name="notif_pre_alarm_title">Alarme à venir • %1$s</string>
+    <string name="notif_action_skip">Ignorer</string>
+    <string name="notif_action_snooze_min">Répéter (%1$d min)</string>
+    <string name="notif_channel_wakeup">Éveil lumière</string>
+    <string name="notif_wakeup_title">Éveil lumière (%1$s)</string>
+    <string name="notif_wakeup_progress">Lampes vers %1$d%% (actuel %2$d%%)</string>
+    <string name="notif_action_cancel">Annuler</string>
+    <string name="notif_channel_timers_running">Minuteurs en cours</string>
+    <string name="notif_channel_timers_ringing">Minuteurs terminés</string>
+    <string name="notif_timer_finished">Minuteur terminé</string>
+    <string name="notif_timer_announced">00:00 • Annoncé sur l\'enceinte</string>
+    <string name="notif_timer_single">Minuteur</string>
+    <string name="notif_action_add_min">+1 min</string>
+    <string name="voice_timer_done">Votre minuteur %1$s est terminé.</string>
+    <string name="alarm_away_tag">absent</string>
+    <string name="alarm_fallback_tag">secours</string>
+    <string name="preview_fallback_missing">Secours : enceinte ou média manquant</string>
+    <string name="preview_spotify_not_connected">Spotify non connecté</string>
+    <string name="preview_phone_stream_unavailable">Téléphone : flux indisponible</string>
+    <string name="preview_open_spotify_hint">Ouvrez Spotify sur le téléphone ou choisissez un appareil actif</string>
+    <string name="sleep_zen_rule_name">HassClock Sommeil</string>
+    <string name="sleep_zen_active">Mode sommeil HassClock actif</string>
+    <string name="sleep_zen_off">Mode sommeil HassClock désactivé</string>
+    <string name="sleep_samsung_channel_name">Déclencheur Samsung Modes et Routines</string>
+    <string name="sleep_samsung_channel_desc">Notification silencieuse permettant à Samsung Modes et Routines d\'activer le mode sommeil.</string>
+    <string name="sleep_samsung_bedtime_started">Coucher HassClock démarré (déclencheur Samsung Routine)</string>
+    <string name="sleep_samsung_wakeup">Réveil HassClock (déclencheur Samsung Routine)</string>
+</resources>

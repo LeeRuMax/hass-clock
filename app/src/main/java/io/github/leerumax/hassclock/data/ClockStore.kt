@@ -3,13 +3,14 @@ package io.github.leerumax.hassclock.data
 import android.content.Context
 import android.content.SharedPreferences
 import io.github.leerumax.hassclock.BuildConfig
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.model.*
+import io.github.leerumax.hassclock.util.LocaleHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 
 data class ClockState(
     val alarms: List<Alarm> = emptyList(),
@@ -30,16 +31,21 @@ data class ClockState(
  */
 class ClockStore private constructor(context: Context) {
 
+    private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _state = MutableStateFlow(loadInitial())
     val state: StateFlow<ClockState> = _state.asStateFlow()
 
     val current: ClockState get() = _state.value
 
+    private fun defaultWakeLabel(): String =
+        runCatching { LocaleHelper.localizedContext(appContext).getString(R.string.default_wake_label) }
+            .getOrDefault("Wake up")
+
     private fun loadInitial(): ClockState {
-        val defaultWakeLabel = if (Locale.getDefault().language == "nl") "Wakker worden" else "Wake up"
+        val defaultWakeLabel = defaultWakeLabel()
         val alarms = parseList(prefs.getString(KEY_ALARMS, null), Alarm::fromJson).ifEmpty {
             listOf(
                 Alarm(
@@ -143,7 +149,7 @@ class ClockStore private constructor(context: Context) {
         prefs.edit().putString(KEY_BEDTIME, next.toJson().toString()).apply()
         val wakeId = next.wakeAlarmId
         val existingWake = _state.value.alarms.firstOrNull { it.id == wakeId }
-        val defaultLabel = if (Locale.getDefault().language == "nl") "Wakker worden" else "Wake up"
+        val defaultLabel = defaultWakeLabel()
         val updatedWake = (existingWake ?: Alarm(id = wakeId, isBedtimeWakeAlarm = true, label = defaultLabel)).copy(
             hour = next.wakeHour,
             minute = next.wakeMinute,

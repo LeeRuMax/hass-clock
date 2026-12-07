@@ -24,12 +24,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.leerumax.hassclock.MainActivity
+import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.alarm.AlarmPreviewPlayer
 import io.github.leerumax.hassclock.alarm.AlarmScheduler
 import io.github.leerumax.hassclock.data.ClockState
@@ -54,10 +57,11 @@ fun AlarmEditorDialog(
 ) {
     val ctx = LocalContext.current
     val caps = remember(state) { AppCapabilities.from(state) }
+    val defaultWakeText = stringResource(R.string.default_wake_label)
     var alarm by remember {
         mutableStateOf(
-            if (initial.label.equals("Wake up", ignoreCase = true) && isNl()) {
-                initial.copy(label = "Wakker worden")
+            if (initial.isBedtimeWakeAlarm && initial.label.trim().lowercase() in setOf("wake up", "wakker worden", "aufwachen", "réveil", "despertar")) {
+                initial.copy(label = defaultWakeText)
             } else initial
         )
     }
@@ -71,6 +75,7 @@ fun AlarmEditorDialog(
     var showButtonOverridePicker by remember { mutableStateOf(false) }
     var previewPlaying by remember { mutableStateOf(false) }
     var previewStatus by remember { mutableStateOf("") }
+    var previewIsWarning by remember { mutableStateOf(false) }
     var maDraft by remember {
         mutableStateOf(
             if (initial.soundSource == SoundSource.MUSIC_ASSISTANT && initial.spotifyUri.isNotBlank()) {
@@ -97,7 +102,7 @@ fun AlarmEditorDialog(
             @Suppress("DEPRECATION")
             val uri: Uri? = res.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
             if (uri != null) {
-                val title = runCatching { RingtoneManager.getRingtone(ctx, uri)?.getTitle(ctx) }.getOrNull() ?: "Alarm"
+                val title = runCatching { RingtoneManager.getRingtone(ctx, uri)?.getTitle(ctx) }.getOrNull() ?: ctx.getString(R.string.alarm_single)
                 alarm = alarm.copy(soundSource = SoundSource.SYSTEM_ALARM, ringtoneUri = uri.toString(), ringtoneTitle = title)
             }
         }
@@ -109,9 +114,9 @@ fun AlarmEditorDialog(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             HaTopBar(
-                title = if (isNew) tr("New alarm", "Nieuwe wekker") else tr("Alarm", "Wekker"),
+                title = stringResource(if (isNew) R.string.alarm_new else R.string.alarm_single),
                 onBack = onDismiss,
-                actionLabel = tr("Save", "Opslaan"),
+                actionLabel = stringResource(R.string.common_save),
                 onAction = { onSave(alarm) },
             )
 
@@ -151,7 +156,7 @@ fun AlarmEditorDialog(
                                     },
                             ) {
                                 Text(
-                                    text = AlarmScheduler.dayShortLabel(day, isNl()),
+                                    text = AlarmScheduler.dayShortLabel(ctx, day),
                                     fontSize = 13.sp,
                                     color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -163,24 +168,24 @@ fun AlarmEditorDialog(
                     OutlinedTextField(
                         value = alarm.label,
                         onValueChange = { alarm = alarm.copy(label = it) },
-                        label = { Text(tr("Name", "Naam")) },
+                        label = { Text(stringResource(R.string.common_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
                 // Speaker & Volume
-                HaSectionHeader(icon = HaIcons.Speaker, title = tr("Speaker & volume", "Speaker & volume"))
+                HaSectionHeader(icon = HaIcons.Speaker, title = stringResource(R.string.editor_speaker_volume))
                 HaCard {
                     val spLabel = when (alarm.speakerType) {
                         SpeakerType.SPOTIFY_CONNECT -> "${alarm.spotifyDeviceName.ifBlank { "Spotify Connect" }} · Spotify"
                         SpeakerType.HA_SPEAKER -> alarm.haSpeakerName.ifBlank { alarm.haSpeakerEntityId }
-                        SpeakerType.PHONE -> tr("This phone", "Deze telefoon")
+                        SpeakerType.PHONE -> stringResource(R.string.common_this_phone)
                     }
                     HaListTile(
                         icon = if (alarm.speakerType == SpeakerType.PHONE) HaIcons.Phone else HaIcons.Speaker,
                         iconTint = if (alarm.speakerType == SpeakerType.SPOTIFY_CONNECT) SpotifyGreen else HaBlue,
-                        title = tr("Speaker", "Speaker"),
+                        title = stringResource(R.string.common_speaker),
                         value = spLabel,
                         onClick = { showSpeakerPicker = true },
                     )
@@ -190,19 +195,19 @@ fun AlarmEditorDialog(
                         min = 10,
                         max = 100,
                         accent = HaBlue,
-                        label = tr("Volume", "Volume"),
+                        label = stringResource(R.string.editor_volume),
                         onValueChange = { alarm = alarm.copy(volumePercent = it) },
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        tr("Fade-in", "Opbouwen"),
+                        stringResource(R.string.editor_fade_in),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
                     HaSegmentedRow(
                         options = listOf(
-                            SegmentOption(0, tr("Off", "Uit")),
+                            SegmentOption(0, stringResource(R.string.common_off)),
                             SegmentOption(15, "15s"),
                             SegmentOption(30, "30s"),
                             SegmentOption(60, "60s"),
@@ -213,14 +218,14 @@ fun AlarmEditorDialog(
                 }
 
                 // Sound & Music
-                HaSectionHeader(icon = HaIcons.MusicNote, title = tr("Sound & music", "Geluid & muziek"))
+                HaSectionHeader(icon = HaIcons.MusicNote, title = stringResource(R.string.editor_sound_music))
                 HaCard {
                     HaSegmentedRow(
                         options = listOf(
-                            SegmentOption(SoundSource.SYSTEM_ALARM, tr("Phone", "Telefoon")),
+                            SegmentOption(SoundSource.SYSTEM_ALARM, stringResource(R.string.common_phone)),
                             SegmentOption(
                                 SoundSource.MUSIC_ASSISTANT,
-                                tr("Music (MA)", "Muziek (MA)"),
+                                stringResource(R.string.editor_source_ma),
                                 enabled = caps.hasMusicAssistant || alarm.soundSource == SoundSource.MUSIC_ASSISTANT,
                             ),
                             SegmentOption(SoundSource.SPOTIFY, "Spotify"),
@@ -229,6 +234,7 @@ fun AlarmEditorDialog(
                         onSelect = { next ->
                             if (next == alarm.soundSource) return@HaSegmentedRow
                             previewStatus = ""
+                            previewIsWarning = false
                             if (alarm.soundSource == SoundSource.MUSIC_ASSISTANT && alarm.spotifyUri.isNotBlank()) {
                                 maDraft = Triple(alarm.spotifyTitle, alarm.spotifyUri, alarm.spotifyMediaType)
                             } else if (alarm.soundSource == SoundSource.SPOTIFY && ClockMath.isSpotifyUri(alarm.spotifyUri)) {
@@ -273,8 +279,8 @@ fun AlarmEditorDialog(
                             HaListTile(
                                 icon = HaIcons.Alarm,
                                 iconTint = HaBlue,
-                                title = tr("Ringtone", "Alarmtoon"),
-                                value = alarm.ringtoneTitle.ifBlank { tr("Default", "Standaard") },
+                                title = stringResource(R.string.editor_ringtone),
+                                value = alarm.ringtoneTitle.ifBlank { stringResource(R.string.common_default) },
                                 onClick = {
                                     val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
                                         putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
@@ -293,17 +299,17 @@ fun AlarmEditorDialog(
                                 icon = if (alarm.spotifyMediaType == "radio") HaIcons.Radio else HaIcons.MusicNote,
                                 iconTint = HaBlue,
                                 title = "Music Assistant",
-                                value = alarm.spotifyTitle.ifBlank { alarm.spotifyUri.ifBlank { tr("Choose", "Kiezen") } },
+                                value = alarm.spotifyTitle.ifBlank { alarm.spotifyUri.ifBlank { stringResource(R.string.common_choose) } },
                                 onClick = { showMaPicker = true },
                             )
                             if (alarm.spotifyMediaType != "radio") {
                                 HaSwitchRow(
-                                    title = tr("Shuffle", "Shuffle"),
+                                    title = stringResource(R.string.editor_shuffle),
                                     checked = alarm.spotifyShuffle,
                                     onCheckedChange = { alarm = alarm.copy(spotifyShuffle = it) },
                                 )
                                 HaSwitchRow(
-                                    title = tr("Radio mode", "Radio-modus"),
+                                    title = stringResource(R.string.editor_radio_mode),
                                     checked = alarm.musicRadioMode,
                                     onCheckedChange = { alarm = alarm.copy(musicRadioMode = it) },
                                 )
@@ -314,11 +320,11 @@ fun AlarmEditorDialog(
                                 icon = HaIcons.MusicNote,
                                 iconTint = SpotifyGreen,
                                 title = "Spotify",
-                                value = alarm.spotifyTitle.ifBlank { alarm.spotifyUri.ifBlank { tr("Choose", "Kiezen") } },
+                                value = alarm.spotifyTitle.ifBlank { alarm.spotifyUri.ifBlank { stringResource(R.string.common_choose) } },
                                 onClick = { showSpotifyPicker = true },
                             )
                             HaSwitchRow(
-                                title = tr("Shuffle", "Shuffle"),
+                                title = stringResource(R.string.editor_shuffle),
                                 checked = alarm.spotifyShuffle,
                                 onCheckedChange = { alarm = alarm.copy(spotifyShuffle = it) },
                             )
@@ -327,7 +333,7 @@ fun AlarmEditorDialog(
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline)
                     HaSwitchRow(
-                        title = tr("Vibrate", "Trillen"),
+                        title = stringResource(R.string.editor_vibrate),
                         checked = alarm.vibrate,
                         onCheckedChange = { alarm = alarm.copy(vibrate = it) },
                     )
@@ -338,11 +344,16 @@ fun AlarmEditorDialog(
                                 AlarmPreviewPlayer.stop(ctx)
                                 previewPlaying = false
                                 previewStatus = ""
+                                previewIsWarning = false
                             } else {
                                 previewStatus = ""
-                                AlarmPreviewPlayer.start(ctx, alarm) { playing, status ->
+                                previewIsWarning = false
+                                AlarmPreviewPlayer.start(ctx, alarm) { playing, status, isWarn ->
                                     previewPlaying = playing
-                                    if (status.isNotBlank()) previewStatus = status
+                                    if (status.isNotBlank()) {
+                                        previewStatus = status
+                                        previewIsWarning = isWarn
+                                    }
                                 }
                             }
                         },
@@ -357,8 +368,7 @@ fun AlarmEditorDialog(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            if (previewPlaying) tr("Stop preview", "Stop test")
-                            else tr("Test sound (5s)", "Test geluid (5s)")
+                            stringResource(if (previewPlaying) R.string.editor_stop_preview else R.string.editor_test_sound)
                         )
                     }
                     if (previewStatus.isNotBlank()) {
@@ -366,11 +376,7 @@ fun AlarmEditorDialog(
                         Text(
                             text = previewStatus,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (previewStatus.startsWith("MA/HA:") || previewStatus.startsWith("Fallback") || previewStatus.contains("offline", ignoreCase = true)) {
-                                SunriseAmber
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            color = if (previewIsWarning) SunriseAmber else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -380,15 +386,15 @@ fun AlarmEditorDialog(
                 // Wake-up Light (greyed out when no HA lights)
                 HaSectionHeader(
                     icon = HaIcons.Lightbulb,
-                    title = "Wake-up Light",
+                    title = stringResource(R.string.editor_wakeup_light),
                     iconTint = if (caps.hasLights) SunriseAmber else MaterialTheme.colorScheme.onSurfaceVariant,
                     trailingBadge = if (!caps.hasLights) {
-                        if (!caps.haConnected) tr("No HA", "Geen HA") else tr("No lights", "Geen lampen")
+                        stringResource(if (!caps.haConnected) R.string.common_no_ha else R.string.editor_no_lights)
                     } else "",
                 )
                 HaCard(enabled = caps.hasLights) {
                     HaSwitchRow(
-                        title = tr("Sunrise lights", "Lampen langzaam aan"),
+                        title = stringResource(R.string.editor_sunrise_lights),
                         checked = caps.hasLights && alarm.wakeUpLightEnabled,
                         enabled = caps.hasLights,
                         onCheckedChange = { alarm = alarm.copy(wakeUpLightEnabled = it) },
@@ -399,21 +405,24 @@ fun AlarmEditorDialog(
                         val touchedAreaNames = state.haCache.areas.filter { area ->
                             area.areaId in alarm.wakeUpAreaIds || area.lights.any { it.entityId in alarm.wakeUpLightEntityIds }
                         }.map { it.name }
+                        val resolvedCountText = if (resolvedLights.isNotEmpty()) {
+                            pluralStringResource(R.plurals.count_lights, resolvedLights.size, resolvedLights.size)
+                        } else ""
                         val lightSummary = when {
-                            resolvedLights.isEmpty() -> tr("None selected", "Geen gekozen")
-                            touchedAreaNames.isNotEmpty() -> "${touchedAreaNames.joinToString(", ")} (${trCount(resolvedLights.size, "light", "lights", "lamp", "lampen")})"
-                            else -> trCount(resolvedLights.size, "light", "lights", "lamp", "lampen")
+                            resolvedLights.isEmpty() -> stringResource(R.string.editor_none_selected)
+                            touchedAreaNames.isNotEmpty() -> "${touchedAreaNames.joinToString(", ")} ($resolvedCountText)"
+                            else -> resolvedCountText
                         }
                         HaListTile(
                             icon = HaIcons.Lightbulb,
                             iconTint = SunriseAmber,
-                            title = tr("Rooms & lights", "Kamers & lampen"),
+                            title = stringResource(R.string.editor_rooms_lights),
                             value = lightSummary,
                             onClick = { showLightPicker = true },
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            tr("Duration", "Duur"),
+                            stringResource(R.string.editor_duration),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 6.dp),
@@ -429,7 +438,7 @@ fun AlarmEditorDialog(
                             min = 10,
                             max = 100,
                             accent = SunriseAmber,
-                            label = tr("Brightness", "Helderheid"),
+                            label = stringResource(R.string.editor_brightness),
                             onValueChange = { alarm = alarm.copy(wakeUpTargetBrightnessPct = it) },
                         )
 
@@ -441,7 +450,7 @@ fun AlarmEditorDialog(
                         if (hasColorLights) {
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                tr("Color lights: sunrise progression", "Kleurlampen: zonsopgang-verloop"),
+                                stringResource(R.string.editor_color_lights_sunrise),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -462,7 +471,7 @@ fun AlarmEditorDialog(
                         if (showColorTempControls) {
                             Spacer(Modifier.height(10.dp))
                             HaSwitchRow(
-                                title = tr("Change color temperature", "Kleurtemperatuur wijzigen"),
+                                title = stringResource(R.string.editor_change_color_temp),
                                 checked = alarm.wakeUpWarmToCool,
                                 onCheckedChange = { alarm = alarm.copy(wakeUpWarmToCool = it) },
                             )
@@ -491,7 +500,7 @@ fun AlarmEditorDialog(
                                     step = 100,
                                     suffix = " K",
                                     accent = kelvinPreviewColor(alarm.wakeUpStartKelvin),
-                                    label = tr("Start warmth (warm)", "Startwarmte (warm)"),
+                                    label = stringResource(R.string.editor_start_warmth),
                                     onValueChange = { alarm = alarm.copy(wakeUpStartKelvin = it) },
                                 )
                                 Spacer(Modifier.height(10.dp))
@@ -502,7 +511,7 @@ fun AlarmEditorDialog(
                                     step = 100,
                                     suffix = " K",
                                     accent = kelvinPreviewColor(alarm.wakeUpEndKelvin),
-                                    label = tr("End warmth (cooler)", "Eindwarmte (minder warm)"),
+                                    label = stringResource(R.string.editor_end_warmth),
                                     onValueChange = { alarm = alarm.copy(wakeUpEndKelvin = it) },
                                 )
                                 if (ctOnlyLights.isNotEmpty()) {
@@ -510,10 +519,7 @@ fun AlarmEditorDialog(
                                     val maxSupported = ctOnlyLights.maxOf { it.maxColorTempKelvin }
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        tr(
-                                            "Selected white lights support $minSupported–$maxSupported K",
-                                            "Gekozen lampen ondersteunen $minSupported–$maxSupported K",
-                                        ),
+                                        stringResource(R.string.editor_white_lights_support, minSupported, maxSupported),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -526,18 +532,18 @@ fun AlarmEditorDialog(
                 // Home Assistant Actions (greyed out when no HA routines)
                 HaSectionHeader(
                     icon = HaIcons.Automation,
-                    title = tr("Home Assistant actions", "Home Assistant-acties"),
+                    title = stringResource(R.string.editor_ha_actions),
                     iconTint = if (caps.hasHaRoutines) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                     trailingBadge = if (!caps.hasHaRoutines) {
-                        if (!caps.haConnected) tr("No HA", "Geen HA") else tr("None", "Geen")
+                        stringResource(if (!caps.haConnected) R.string.common_no_ha else R.string.common_none)
                     } else "",
                 )
                 HaCard(enabled = caps.hasHaRoutines) {
                     HaListTile(
                         icon = HaIcons.Alarm,
                         iconTint = HaBlue,
-                        title = tr("On ring", "Bij afgaan"),
-                        value = if (alarm.haActionsOnRing.isEmpty()) tr("None", "Geen")
+                        title = stringResource(R.string.editor_on_ring),
+                        value = if (alarm.haActionsOnRing.isEmpty()) stringResource(R.string.common_none)
                         else alarm.haActionsOnRing.joinToString(", ") { it.friendlyName },
                         enabled = caps.hasHaRoutines,
                         onClick = { showRoutinePickerForRing = true },
@@ -546,8 +552,8 @@ fun AlarmEditorDialog(
                     HaListTile(
                         icon = HaIcons.CheckCircle,
                         iconTint = HaBlue,
-                        title = tr("On dismiss", "Bij uitzetten"),
-                        value = if (alarm.haActionsOnDismiss.isEmpty()) tr("None", "Geen")
+                        title = stringResource(R.string.editor_on_dismiss),
+                        value = if (alarm.haActionsOnDismiss.isEmpty()) stringResource(R.string.common_none)
                         else alarm.haActionsOnDismiss.joinToString(", ") { it.friendlyName },
                         enabled = caps.hasHaRoutines,
                         onClick = { showRoutinePickerForRing = false },
@@ -555,17 +561,17 @@ fun AlarmEditorDialog(
                 }
 
                 // Snooze
-                HaSectionHeader(icon = HaIcons.Snooze, title = tr("Snooze", "Sluimeren"))
+                HaSectionHeader(icon = HaIcons.Snooze, title = stringResource(R.string.editor_snooze))
                 HaCard {
                     HaSwitchRow(
-                        title = tr("Snooze", "Sluimeren"),
+                        title = stringResource(R.string.editor_snooze),
                         checked = alarm.snoozeEnabled,
                         onCheckedChange = { alarm = alarm.copy(snoozeEnabled = it) },
                     )
                     if (alarm.snoozeEnabled) {
                         Spacer(Modifier.height(6.dp))
                         HaSegmentedRow(
-                            options = listOf(5, 10, 15).map { SegmentOption(it, "$it min") },
+                            options = listOf(5, 10, 15).map { SegmentOption(it, stringResource(R.string.duration_minutes_full, it)) },
                             selected = alarm.snoozeMinutes,
                             onSelect = { alarm = alarm.copy(snoozeMinutes = it) },
                         )
@@ -573,17 +579,17 @@ fun AlarmEditorDialog(
                 }
 
                 // Smart skip, NFC & physical HA button
-                HaSectionHeader(icon = HaIcons.Shield, title = tr("Smart skip & dismiss", "Slim overslaan & uitzetten"))
+                HaSectionHeader(icon = HaIcons.Shield, title = stringResource(R.string.editor_smart_skip_dismiss))
                 HaCard {
                     val condVal = if (alarm.skipConditionEntityId.isNotBlank() && alarm.skipConditionValue.isNotBlank()) {
                         "${alarm.skipConditionEntityName.ifBlank { alarm.skipConditionEntityId }} = ${alarm.skipConditionValue}"
                     } else {
-                        tr("Off", "Uit")
+                        stringResource(R.string.common_off)
                     }
                     HaListTile(
                         icon = HaIcons.SkipNext,
                         iconTint = if (alarm.skipConditionEntityId.isNotBlank()) SleepIndigo else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = tr("Auto-skip (HA)", "Automatisch overslaan"),
+                        title = stringResource(R.string.editor_auto_skip_ha),
                         value = condVal,
                         enabled = caps.hasConditions || alarm.skipConditionEntityId.isNotBlank(),
                         onClick = { showConditionPicker = true },
@@ -592,10 +598,10 @@ fun AlarmEditorDialog(
                     HaListTile(
                         icon = HaIcons.Nfc,
                         iconTint = if (alarm.requireNfcTagId.isNotBlank()) SunriseAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = tr("NFC dismiss tag", "NFC-tag om uit te zetten"),
+                        title = stringResource(R.string.editor_nfc_tag),
                         value = if (alarm.requireNfcTagId.isNotBlank()) {
                             alarm.requireNfcTagName.ifBlank { alarm.requireNfcTagId }
-                        } else tr("Off", "Uit"),
+                        } else stringResource(R.string.common_off),
                         onClick = { showNfcScanDialog = true },
                     )
                     if (caps.hasButtons || alarm.buttonEntityIdOverride.isNotBlank()) {
@@ -603,9 +609,9 @@ fun AlarmEditorDialog(
                         HaListTile(
                             icon = HaIcons.ButtonTap,
                             iconTint = if (alarm.buttonEntityIdOverride.isNotBlank()) HaBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                            title = tr("Physical HA button", "Fysieke HA-knop"),
+                            title = stringResource(R.string.editor_physical_ha_button),
                             value = alarm.buttonNameOverride.ifBlank { alarm.buttonEntityIdOverride }
-                                .ifBlank { tr("Default", "Standaard") },
+                                .ifBlank { stringResource(R.string.common_default) },
                             onClick = { showButtonOverridePicker = true },
                         )
                     }
@@ -619,7 +625,7 @@ fun AlarmEditorDialog(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                     ) {
-                        Text(tr("Delete alarm", "Wekker verwijderen"))
+                        Text(stringResource(R.string.editor_delete_alarm))
                     }
                 }
 
@@ -759,11 +765,11 @@ fun AlarmEditorDialog(
 
     if (showButtonOverridePicker) {
         HaEntitySinglePickerDialog(
-            title = tr("Physical HA button", "Fysieke HA-knop"),
+            title = stringResource(R.string.editor_physical_ha_button),
             icon = HaIcons.ButtonTap,
             items = state.haCache.buttonEntities,
             selectedEntityId = alarm.buttonEntityIdOverride,
-            noneLabel = tr("Default (Settings)", "Standaard (Instellingen)"),
+            noneLabel = stringResource(R.string.editor_default_settings),
             onSelect = { picked ->
                 alarm = alarm.copy(
                     buttonEntityIdOverride = picked?.entityId.orEmpty(),
@@ -825,13 +831,13 @@ fun SpeakerPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Speaker", "Speaker")) },
+        title = { Text(stringResource(R.string.common_speaker)) },
         text = {
             Column(modifier = Modifier.heightIn(max = 460.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(tr("Filter...", "Zoeken...")) },
+                    placeholder = { Text(stringResource(R.string.common_filter_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -846,7 +852,7 @@ fun SpeakerPickerDialog(
                         Spacer(Modifier.width(8.dp))
                         Icon(HaIcons.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(tr("This phone", "Deze telefoon"), fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.common_this_phone), fontWeight = FontWeight.Medium)
                     }
 
                     // Spotify Connect
@@ -870,12 +876,13 @@ fun SpeakerPickerDialog(
                                     }
                                 },
                             ) {
-                                Text(if (refreshingSp) "..." else tr("Refresh", "Ververs"))
+                                Text(if (refreshingSp) "..." else stringResource(R.string.common_refresh_short))
                             }
                         }
                         if (filteredSp.isEmpty()) {
-                            Text(tr("No active devices", "Geen actieve apparaten"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.picker_no_active_devices), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
+                            val activeSuffix = " · " + stringResource(R.string.common_active_lower)
                             filteredSp.forEach { dev ->
                                 val selected = currentType == SpeakerType.SPOTIFY_CONNECT && currentSpotifyDeviceId == dev.id
                                 Row(
@@ -886,7 +893,7 @@ fun SpeakerPickerDialog(
                                     Spacer(Modifier.width(8.dp))
                                     Column {
                                         Text(dev.name, fontWeight = FontWeight.Medium)
-                                        Text(dev.type + if (dev.isActive) " · active" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(dev.type + if (dev.isActive) activeSuffix else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -896,7 +903,7 @@ fun SpeakerPickerDialog(
                             Icon(HaIcons.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Spotify Connect", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                            Text(tr("Not connected", "Niet gekoppeld"), style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.common_not_connected), style = MaterialTheme.typography.labelSmall)
                         }
                     }
 
@@ -906,7 +913,7 @@ fun SpeakerPickerDialog(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                             Icon(HaIcons.SpeakerGroup, contentDescription = null, tint = HaBlue, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(tr("Speaker groups", "Speakergroepen"), style = MaterialTheme.typography.labelLarge, color = HaBlue)
+                            Text(stringResource(R.string.picker_speaker_groups), style = MaterialTheme.typography.labelLarge, color = HaBlue)
                         }
                         groups.forEach { sp ->
                             HaSpeakerRow(sp, currentType == SpeakerType.HA_SPEAKER && currentHaEntityId == sp.entityId) { onSelectHa(sp) }
@@ -915,8 +922,8 @@ fun SpeakerPickerDialog(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.alpha(0.45f).padding(vertical = 4.dp)) {
                             Icon(HaIcons.SpeakerGroup, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(tr("Speaker groups", "Speakergroepen"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                            Text(tr("None", "Geen"), style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.picker_speaker_groups), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.common_none), style = MaterialTheme.typography.labelSmall)
                         }
                     }
 
@@ -926,7 +933,7 @@ fun SpeakerPickerDialog(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                             Icon(HaIcons.Speaker, contentDescription = null, tint = HaBlue, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(tr("Speakers", "Speakers"), style = MaterialTheme.typography.labelLarge, color = HaBlue)
+                            Text(stringResource(R.string.common_speakers), style = MaterialTheme.typography.labelLarge, color = HaBlue)
                         }
                         roomSpeakers.forEach { sp ->
                             HaSpeakerRow(sp, currentType == SpeakerType.HA_SPEAKER && currentHaEntityId == sp.entityId) { onSelectHa(sp) }
@@ -935,8 +942,8 @@ fun SpeakerPickerDialog(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.alpha(0.45f).padding(vertical = 4.dp)) {
                             Icon(HaIcons.Speaker, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(tr("Speakers", "Speakers"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                            Text(tr("None", "Geen"), style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.common_speakers), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.common_none), style = MaterialTheme.typography.labelSmall)
                         }
                     }
 
@@ -944,7 +951,7 @@ fun SpeakerPickerDialog(
                     if (otherPlayers.isNotEmpty()) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outline)
                         TextButton(onClick = { showOtherPlayers = !showOtherPlayers }) {
-                            Text(tr("Other (${otherPlayers.size})", "Overig (${otherPlayers.size})"))
+                            Text(stringResource(R.string.common_other_count, otherPlayers.size))
                         }
                         if (showOtherPlayers) {
                             otherPlayers.forEach { sp ->
@@ -956,13 +963,14 @@ fun SpeakerPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Close", "Sluiten")) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
         },
     )
 }
 
 @Composable
 private fun HaSpeakerRow(sp: HaSpeaker, selected: Boolean, onClick: () -> Unit) {
+    val offlineLabel = stringResource(R.string.common_offline)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 6.dp),
@@ -988,7 +996,7 @@ private fun HaSpeakerRow(sp: HaSpeaker, selected: Boolean, onClick: () -> Unit) 
                 text = buildString {
                     if (sp.areaName.isNotBlank()) append("${sp.areaName} • ")
                     append(sp.entityId.removePrefix("media_player."))
-                    if (sp.state == "unavailable") append(" • offline")
+                    if (sp.state == "unavailable") append(" • $offlineLabel")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1059,10 +1067,15 @@ fun SpotifyPickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     ) {
-                        listOf(tr("Playlists", "Lijsten"), "Recent", "Albums", tr("Liked", "Geliket"), tr("Search", "Zoek"))
-                            .forEachIndexed { idx, lbl ->
-                                FilterChip(selected = activeTab == idx, onClick = { activeTab = idx }, label = { Text(lbl, maxLines = 1) })
-                            }
+                        listOf(
+                            stringResource(R.string.picker_playlists),
+                            stringResource(R.string.picker_recent),
+                            stringResource(R.string.picker_albums),
+                            stringResource(R.string.picker_liked),
+                            stringResource(R.string.common_search),
+                        ).forEachIndexed { idx, lbl ->
+                            FilterChip(selected = activeTab == idx, onClick = { activeTab = idx }, label = { Text(lbl, maxLines = 1) })
+                        }
                     }
 
                     if (activeTab == 4) {
@@ -1071,12 +1084,12 @@ fun SpotifyPickerDialog(
                             OutlinedTextField(
                                 value = search,
                                 onValueChange = { search = it },
-                                placeholder = { Text(tr("Search...", "Zoeken...")) },
+                                placeholder = { Text(stringResource(R.string.common_search_hint)) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
                             Spacer(Modifier.width(6.dp))
-                            Button(onClick = { loadTab(4) }) { Text(tr("Go", "Zoek")) }
+                            Button(onClick = { loadTab(4) }) { Text(stringResource(R.string.common_go)) }
                         }
                     }
 
@@ -1113,7 +1126,7 @@ fun SpotifyPickerDialog(
                                 colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(tr("Sign in with Spotify", "Inloggen met Spotify"))
+                                Text(stringResource(R.string.settings_spotify_sign_in))
                             }
                             Spacer(Modifier.height(10.dp))
                         }
@@ -1130,11 +1143,11 @@ fun SpotifyPickerDialog(
                     else onDismiss()
                 },
             ) {
-                Text(tr("Use", "Gebruik"))
+                Text(stringResource(R.string.common_use))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Cancel", "Annuleren")) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         },
     )
 }
@@ -1157,7 +1170,7 @@ private fun PasteSpotifyLinkBox(
     OutlinedTextField(
         value = title,
         onValueChange = onTitleChange,
-        label = { Text(tr("Name", "Naam")) },
+        label = { Text(stringResource(R.string.common_name)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -1174,6 +1187,7 @@ fun RoomLightPickerDialog(
     val areasSet = remember { mutableStateListOf<String>().apply { addAll(selectedAreaIds) } }
     val lightsSet = remember { mutableStateListOf<String>().apply { addAll(selectedLightIds) } }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
+    val otherLabel = stringResource(R.string.common_other)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1181,12 +1195,12 @@ fun RoomLightPickerDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(HaIcons.Lightbulb, contentDescription = null, tint = SunriseAmber, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(tr("Rooms & lights", "Kamers & lampen"))
+                Text(stringResource(R.string.editor_rooms_lights))
             }
         },
         text = {
             if (cache.areas.isEmpty() && cache.ungroupedLights.isEmpty()) {
-                Text(tr("No lights", "Geen lampen"))
+                Text(stringResource(R.string.editor_no_lights))
             } else {
                 val selectionSummary = buildList {
                     cache.areas.forEach { area ->
@@ -1194,7 +1208,7 @@ fun RoomLightPickerDialog(
                         if (count > 0) add("${area.name} ($count)")
                     }
                     val otherCount = cache.ungroupedLights.count { it.entityId in lightsSet }
-                    if (otherCount > 0) add("${tr("Other", "Overig")} ($otherCount)")
+                    if (otherCount > 0) add("$otherLabel ($otherCount)")
                 }
                 Column(modifier = Modifier.heightIn(max = 460.dp)) {
                     if (selectionSummary.isNotEmpty()) {
@@ -1205,7 +1219,7 @@ fun RoomLightPickerDialog(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         ) {
                             Text(
-                                text = "${tr("Selected", "Gekozen")}: ${selectionSummary.joinToString(" · ")}",
+                                text = "${stringResource(R.string.picker_selected)}: ${selectionSummary.joinToString(" · ")}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SunriseAmber,
                                 fontWeight = FontWeight.Medium,
@@ -1252,9 +1266,9 @@ fun RoomLightPickerDialog(
                                         color = if (selectedInArea > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
                                     )
                                     val subText = if (selectedInArea > 0) {
-                                        "$selectedInArea / ${area.lights.size} ${tr("selected", "gekozen")}"
+                                        stringResource(R.string.picker_selected_of, selectedInArea, area.lights.size)
                                     } else {
-                                        trCount(area.lights.size, "light", "lights", "lamp", "lampen")
+                                        pluralStringResource(R.plurals.count_lights, area.lights.size, area.lights.size)
                                     }
                                     Text(
                                         text = subText,
@@ -1313,7 +1327,7 @@ fun RoomLightPickerDialog(
                         }
                         if (cache.ungroupedLights.isNotEmpty()) {
                             Text(
-                                tr("Other", "Overig"),
+                                otherLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(top = 8.dp),
@@ -1341,10 +1355,10 @@ fun RoomLightPickerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(areasSet.toList(), lightsSet.toList()) }) { Text(tr("Apply", "Toepassen")) }
+            Button(onClick = { onConfirm(areasSet.toList(), lightsSet.toList()) }) { Text(stringResource(R.string.common_apply)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Cancel", "Annuleren")) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         },
     )
 }
@@ -1370,7 +1384,7 @@ fun HaRoutinePickerDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(HaIcons.Automation, contentDescription = null, tint = HaBlue, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(tr("Home Assistant actions", "Home Assistant-acties"))
+                Text(stringResource(R.string.editor_ha_actions))
             }
         },
         text = {
@@ -1378,7 +1392,7 @@ fun HaRoutinePickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(tr("Filter...", "Zoeken...")) },
+                    placeholder = { Text(stringResource(R.string.common_filter_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1409,7 +1423,12 @@ fun HaRoutinePickerDialog(
                                         val nextAct = if (cur.action == "turn_on") "turn_off" else "turn_on"
                                         chosen[target.entityId] = cur.copy(action = nextAct)
                                     },
-                                    label = { Text(if (cur.action == "turn_on") tr("ON", "AAN") else tr("OFF", "UIT"), maxLines = 1) },
+                                    label = {
+                                        Text(
+                                            stringResource(if (cur.action == "turn_on") R.string.common_on_upper else R.string.common_off_upper),
+                                            maxLines = 1,
+                                        )
+                                    },
                                 )
                             }
                         }
@@ -1418,10 +1437,10 @@ fun HaRoutinePickerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(chosen.values.toList()) }) { Text(tr("Apply", "Toepassen")) }
+            Button(onClick = { onConfirm(chosen.values.toList()) }) { Text(stringResource(R.string.common_apply)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Cancel", "Annuleren")) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         },
     )
 }
@@ -1457,7 +1476,7 @@ fun HaEntitySinglePickerDialog(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text(tr("Filter...", "Zoeken...")) },
+                        placeholder = { Text(stringResource(R.string.common_filter_hint)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -1490,7 +1509,7 @@ fun HaEntitySinglePickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Close", "Sluiten")) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
         },
     )
 }
@@ -1532,7 +1551,7 @@ private fun SkipConditionPickerDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(HaIcons.SkipNext, contentDescription = null, tint = SleepIndigo, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(tr("Auto-skip (HA)", "Automatisch overslaan"))
+                Text(stringResource(R.string.editor_auto_skip_ha))
             }
         },
         text = {
@@ -1540,8 +1559,8 @@ private fun SkipConditionPickerDialog(
                 OutlinedTextField(
                     value = expected,
                     onValueChange = { expected = it },
-                    label = { Text(tr("Skip when state is", "Overslaan bij waarde")) },
-                    placeholder = { Text(tr("on / off / Vacation", "on / off / Vakantie")) },
+                    label = { Text(stringResource(R.string.picker_skip_when_state)) },
+                    placeholder = { Text(stringResource(R.string.picker_skip_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1550,7 +1569,12 @@ private fun SkipConditionPickerDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 ) {
-                    val presets = if (isNl()) listOf("on", "off", "Vakantie", "Afwezig") else listOf("on", "off", "Vacation", "Away")
+                    val presets = listOf(
+                        "on",
+                        "off",
+                        stringResource(R.string.picker_skip_preset_vacation),
+                        stringResource(R.string.picker_skip_preset_away),
+                    )
                     presets.forEach { preset ->
                         FilterChip(
                             selected = expected.equals(preset, ignoreCase = true),
@@ -1563,7 +1587,7 @@ private fun SkipConditionPickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(tr("Filter entity...", "Zoek entiteit...")) },
+                    placeholder = { Text(stringResource(R.string.picker_filter_entity)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1597,15 +1621,15 @@ private fun SkipConditionPickerDialog(
                 enabled = pickedId.isNotBlank() && expected.isNotBlank(),
                 onClick = { onConfirm(pickedId, pickedName.ifBlank { pickedId }, expected.trim()) },
             ) {
-                Text(tr("Apply", "Toepassen"))
+                Text(stringResource(R.string.common_apply))
             }
         },
         dismissButton = {
             Row {
                 if (currentEntityId.isNotBlank()) {
-                    TextButton(onClick = onClear) { Text(tr("Clear", "Wissen")) }
+                    TextButton(onClick = onClear) { Text(stringResource(R.string.common_clear)) }
                 }
-                TextButton(onClick = onDismiss) { Text(tr("Cancel", "Annuleren")) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
             }
         },
     )
@@ -1639,7 +1663,7 @@ private fun NfcTagScanDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(HaIcons.Nfc, contentDescription = null, tint = SunriseAmber, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(tr("NFC dismiss tag", "NFC-tag"))
+                Text(stringResource(R.string.editor_nfc_dialog_title))
             }
         },
         text = {
@@ -1661,7 +1685,7 @@ private fun NfcTagScanDialog(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = if (scannedId.isNotBlank()) scannedId else tr("Hold NFC tag near phone", "Houd NFC-tag tegen telefoon"),
+                            text = if (scannedId.isNotBlank()) scannedId else stringResource(R.string.picker_nfc_hold),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
                         )
@@ -1670,8 +1694,8 @@ private fun NfcTagScanDialog(
                 OutlinedTextField(
                     value = tagName,
                     onValueChange = { tagName = it },
-                    label = { Text(tr("Tag name (optional)", "Naam tag (optioneel)")) },
-                    placeholder = { Text(tr("Bathroom", "Badkamer")) },
+                    label = { Text(stringResource(R.string.picker_nfc_tag_name)) },
+                    placeholder = { Text(stringResource(R.string.picker_nfc_tag_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1682,15 +1706,15 @@ private fun NfcTagScanDialog(
                 enabled = scannedId.isNotBlank(),
                 onClick = { onSave(scannedId, tagName.trim()) },
             ) {
-                Text(tr("Save", "Opslaan"))
+                Text(stringResource(R.string.common_save))
             }
         },
         dismissButton = {
             Row {
                 if (currentTagId.isNotBlank()) {
-                    TextButton(onClick = onClear) { Text(tr("Clear", "Wissen")) }
+                    TextButton(onClick = onClear) { Text(stringResource(R.string.common_clear)) }
                 }
-                TextButton(onClick = onDismiss) { Text(tr("Cancel", "Annuleren")) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
             }
         },
     )
@@ -1716,14 +1740,12 @@ private fun kelvinPreviewColor(kelvin: Int): Color {
     }
 }
 
+@Composable
 private fun lightCapabilitySubtitle(light: HaLight): String? {
     if (!light.capabilitiesSynced) return null
     return when {
-        light.supportsColor -> tr("Color (sunrise RGB)", "Kleur (zonsopgang RGB)")
-        light.supportsColorTemp -> tr(
-            "Tunable white (${light.minColorTempKelvin}–${light.maxColorTempKelvin} K)",
-            "Warm–koel wit (${light.minColorTempKelvin}–${light.maxColorTempKelvin} K)",
-        )
-        else -> tr("Dimmable", "Dimbaar")
+        light.supportsColor -> stringResource(R.string.light_cap_color)
+        light.supportsColorTemp -> stringResource(R.string.light_cap_tunable_white, light.minColorTempKelvin, light.maxColorTempKelvin)
+        else -> stringResource(R.string.light_cap_dimmable)
     }
 }

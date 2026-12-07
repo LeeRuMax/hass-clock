@@ -22,7 +22,7 @@ import io.github.leerumax.hassclock.ha.HaButtonListener
 import io.github.leerumax.hassclock.ha.VoiceAnnouncer
 import io.github.leerumax.hassclock.model.ButtonPressAction
 import io.github.leerumax.hassclock.model.TimerItem
-import java.util.Locale
+import io.github.leerumax.hassclock.util.LocaleHelper
 import java.util.concurrent.Executors
 
 /**
@@ -77,8 +77,8 @@ class TimerService : Service() {
             val haCfg = store.current.haConfig
             for (fin in newlyFinished) {
                 if (fin.announceViaVoice && voiceCfg.isReady && announcedTimerIds.add(fin.id)) {
-                    val durText = formatSpokenDuration(fin.totalMs / 1000L)
-                    val text = VoiceAnnouncer.formatTimerMessage(fin.label, durText)
+                    val durText = formatSpokenDuration(this@TimerService, fin.totalMs / 1000L)
+                    val text = VoiceAnnouncer.formatTimerMessage(this@TimerService, fin.label, durText)
                     io.execute {
                         val res = VoiceAnnouncer.announce(haCfg, voiceCfg, text, store.current.haCache)
                         handler.post {
@@ -252,14 +252,15 @@ class TimerService : Service() {
     }
 
     private fun ensureChannels() {
+        val lctx = LocaleHelper.localizedContext(this)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_RUNNING, "Running timers", NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(CHANNEL_RUNNING, lctx.getString(R.string.notif_channel_timers_running), NotificationManager.IMPORTANCE_LOW).apply {
                 setSound(null, null)
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_RINGING, "Finished timers", NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(CHANNEL_RINGING, lctx.getString(R.string.notif_channel_timers_ringing), NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(null, null)
                 setBypassDnd(true)
             }
@@ -267,6 +268,7 @@ class TimerService : Service() {
     }
 
     private fun buildNotification(timers: List<TimerItem>, now: Long, ringing: Boolean): Notification {
+        val lctx = LocaleHelper.localizedContext(this)
         val openPi = PendingIntent.getActivity(
             this, 7300,
             Intent(this, MainActivity::class.java).apply {
@@ -293,22 +295,21 @@ class TimerService : Service() {
                 Intent(this, TimerService::class.java).apply { action = ACTION_ADD_MINUTE },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            val dutch = Locale.getDefault().language == "nl"
-            val detail = when {
-                done?.voiceAnnounced == true && dutch -> "00:00 • Omgeroepen op speaker"
-                done?.voiceAnnounced == true -> "00:00 • Announced on speaker"
-                else -> "00:00"
+            val detail = if (done?.voiceAnnounced == true) {
+                lctx.getString(R.string.notif_timer_announced)
+            } else {
+                "00:00"
             }
-            val fallbackTitle = if (dutch) "Timer afgelopen" else "Timer finished"
+            val fallbackTitle = lctx.getString(R.string.notif_timer_finished)
             b.setContentTitle(done?.label?.ifBlank { fallbackTitle } ?: fallbackTitle)
                 .setContentText(detail)
                 .setCategory(Notification.CATEGORY_ALARM)
-                .addAction(Notification.Action.Builder(null, "Stop", stopPi).build())
-                .addAction(Notification.Action.Builder(null, "+1 min", addPi).build())
+                .addAction(Notification.Action.Builder(null, lctx.getString(R.string.common_stop), stopPi).build())
+                .addAction(Notification.Action.Builder(null, lctx.getString(R.string.notif_action_add_min), addPi).build())
         } else {
             val soonest = timers.filter { it.running }.minByOrNull { it.endEpochMs }
             val remSec = ((soonest?.currentRemainingMs(now) ?: 0L) + 999L) / 1000L
-            b.setContentTitle(soonest?.label?.ifBlank { "Timer" } ?: "Timers")
+            b.setContentTitle(soonest?.label?.ifBlank { lctx.getString(R.string.notif_timer_single) } ?: lctx.getString(R.string.tab_timers))
                 .setContentText(formatDuration(remSec))
         }
         return b.build()
@@ -349,6 +350,19 @@ class TimerService : Service() {
                 if (h > 0) add("$h ${if (h == 1L) "hour" else "hours"}")
                 if (m > 0) add("$m ${if (m == 1L) "minute" else "minutes"}")
                 if (sec > 0 && h == 0L) add("$sec ${if (sec == 1L) "second" else "seconds"}")
+            }.joinToString(" ")
+        }
+
+        fun formatSpokenDuration(context: Context, totalSeconds: Long): String {
+            val res = LocaleHelper.localizedContext(context).resources
+            val s = totalSeconds.coerceAtLeast(1L)
+            val h = (s / 3600).toInt()
+            val m = ((s % 3600) / 60).toInt()
+            val sec = (s % 60).toInt()
+            return buildList {
+                if (h > 0) add(res.getQuantityString(R.plurals.spoken_hours, h, h))
+                if (m > 0) add(res.getQuantityString(R.plurals.spoken_minutes, m, m))
+                if (sec > 0 && h == 0) add(res.getQuantityString(R.plurals.spoken_seconds, sec, sec))
             }.joinToString(" ")
         }
     }

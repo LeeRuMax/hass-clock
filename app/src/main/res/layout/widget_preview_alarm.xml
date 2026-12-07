@@ -25,7 +25,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
-                android:text="Wakker worden"
+                android:text="@string/default_wake_label"
                 android:textColor="#9EB4C8"
                 android:textSize="11sp" />
 
@@ -45,7 +45,7 @@
                 android:layout_marginTop="1dp"
                 android:includeFontPadding="false"
                 android:letterSpacing="0.12"
-                android:text="M D W D V"
+                android:text="@string/widget_preview_weekdays"
                 android:textColor="#29B6F6"
                 android:textSize="10sp" />
         </LinearLayout>

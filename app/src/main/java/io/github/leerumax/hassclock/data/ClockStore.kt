@@ -129,6 +129,11 @@ class ClockStore private constructor(context: Context) {
     }
 
     @Synchronized
+    fun replaceAlarms(alarms: List<Alarm>) {
+        updateAlarms { alarms }
+    }
+
+    @Synchronized
     fun findAlarm(id: String): Alarm? = _state.value.alarms.firstOrNull { it.id == id }
 
     @Synchronized

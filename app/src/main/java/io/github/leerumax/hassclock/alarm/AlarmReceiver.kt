@@ -11,6 +11,7 @@ import io.github.leerumax.hassclock.MainActivity
 import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HaClient
+import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.sleep.SleepModeController
 import io.github.leerumax.hassclock.widget.ClockWidgets
@@ -48,6 +49,7 @@ class AlarmReceiver : BroadcastReceiver() {
                             val shouldSkip = HaClient.evaluateConditionMatches(haCfg, alarm.skipConditionEntityId, alarm.skipConditionValue)
                             if (!shouldSkip) {
                                 showPreAlarmNotification(appCtx, alarm)
+                                HassClockBridge.pushEventBlocking(appCtx, "pre_alarm", alarm.id)
                             }
                         } finally {
                             pending.finish()
@@ -55,6 +57,18 @@ class AlarmReceiver : BroadcastReceiver() {
                     }
                 } else {
                     showPreAlarmNotification(appCtx, alarm)
+                    HassClockBridge.pushEvent(appCtx, "pre_alarm", alarm.id)
+                }
+            }
+
+            AlarmScheduler.ACTION_COMPANION_SYNC -> {
+                val pending = goAsync()
+                io.execute {
+                    try {
+                        HassClockBridge.pushEventBlocking(appCtx, "sync")
+                    } finally {
+                        pending.finish()
+                    }
                 }
             }
 

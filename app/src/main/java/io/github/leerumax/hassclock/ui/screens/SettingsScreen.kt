@@ -32,6 +32,7 @@ import io.github.leerumax.hassclock.data.ClockState
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HaClient
 import io.github.leerumax.hassclock.ha.HaDiscovery
+import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.ha.VoiceAnnouncer
 import io.github.leerumax.hassclock.model.AppCapabilities
 import io.github.leerumax.hassclock.model.AwayFallbackMode
@@ -778,6 +779,17 @@ fun SettingsDialog(
                         },
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline)
+                    HaSwitchRow(
+                        title = tr("Turn off Do Not Disturb on alarm", "Niet storen uit bij wekker"),
+                        checked = state.settings.turnOffDndOnAlarm,
+                        onCheckedChange = { on ->
+                            store.updateSettings { it.copy(turnOffDndOnAlarm = on) }
+                            if (on && !SleepModeController.hasNotificationPolicyAccess(ctx)) {
+                                SleepModeController.openNotificationPolicySettings(ctx)
+                            }
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline)
                     val dtName = state.haCache.dateTimeEntities
                         .firstOrNull { it.entityId == state.settings.nextAlarmSyncEntityId }?.name
                         ?: state.settings.nextAlarmSyncEntityId.ifBlank { tr("Off", "Uit") }
@@ -794,16 +806,31 @@ fun SettingsDialog(
                         OutlinedTextField(
                             value = nextAlarmWebhook,
                             onValueChange = { nextAlarmWebhook = it },
-                            label = { Text(tr("Webhook (optional)", "Webhook (optioneel)")) },
+                            label = { Text(tr("HA Companion Webhook (optional)", "HA Companion Webhook (optioneel)")) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedButton(
                             shape = RoundedCornerShape(10.dp),
                             onClick = {
-                                store.updateSettings { it.copy(nextAlarmWebhookUrl = nextAlarmWebhook.trim()) }
-                                AlarmScheduler.rescheduleAll(ctx)
-                                Toast.makeText(ctx, tr("Saved", "Opgeslagen"), Toast.LENGTH_SHORT).show()
+                                val cleaned = nextAlarmWebhook.trim()
+                                store.updateSettings { it.copy(nextAlarmWebhookUrl = cleaned) }
+                                AlarmScheduler.rescheduleAll(ctx, skipBridgeSync = true)
+                                if (cleaned.isNotBlank()) {
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) {
+                                            HassClockBridge.pushEventBlocking(ctx, "sync")
+                                        }
+                                        val msg = if (res.ok) {
+                                            tr("Synced with HA", "Gesynct met HA")
+                                        } else {
+                                            tr("Saved (${res.error})", "Opgeslagen (${res.error})")
+                                        }
+                                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    Toast.makeText(ctx, tr("Saved", "Opgeslagen"), Toast.LENGTH_SHORT).show()
+                                }
                             },
                         ) {
                             Text(tr("Save", "OK"))

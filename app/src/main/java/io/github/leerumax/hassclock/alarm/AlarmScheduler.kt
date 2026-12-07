@@ -9,6 +9,7 @@ import android.os.Build
 import io.github.leerumax.hassclock.MainActivity
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HaClient
+import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.model.BedtimeConfig
 import io.github.leerumax.hassclock.widget.ClockWidgets
@@ -35,6 +36,7 @@ object AlarmScheduler {
     const val ACTION_STOP_ALARM = "io.github.leerumax.hassclock.ACTION_STOP_ALARM"
     const val ACTION_SNOOZE_ALARM = "io.github.leerumax.hassclock.ACTION_SNOOZE_ALARM"
     const val ACTION_CANCEL_WAKEUP = "io.github.leerumax.hassclock.ACTION_CANCEL_WAKEUP"
+    const val ACTION_COMPANION_SYNC = "io.github.leerumax.hassclock.ACTION_COMPANION_SYNC"
     const val EXTRA_ALARM_ID = "alarm_id"
     const val EXTRA_SNOOZE_COUNT = "snooze_count"
     const val PRE_ALARM_CHANNEL_ID = "hassclock_pre_alarm"
@@ -147,7 +149,7 @@ object AlarmScheduler {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
     }
 
-    fun rescheduleAll(context: Context) {
+    fun rescheduleAll(context: Context, skipBridgeSync: Boolean = false) {
         val appCtx = context.applicationContext
         val am = appCtx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val store = ClockStore.get(appCtx)
@@ -190,19 +192,45 @@ object AlarmScheduler {
         // Refresh Home Screen widgets immediately
         ClockWidgets.updateAll(appCtx)
 
-        // Direct Next Alarm sync to Home Assistant (input_datetime / webhook)
+        // Direct Next Alarm sync to Home Assistant (input_datetime + bidirectional companion webhook)
         val syncEntity = settings.nextAlarmSyncEntityId.trim()
         val syncWebhook = settings.nextAlarmWebhookUrl.trim()
-        if (syncEntity.isNotBlank() || syncWebhook.isNotBlank()) {
-            val next = findNextAlarm(store.current.alarms, now)
-            val sig = "$syncEntity|$syncWebhook|${next?.alarm?.id.orEmpty()}|${next?.triggerMillis ?: 0L}"
+        val next = findNextAlarm(store.current.alarms, now)
+        if (syncEntity.isNotBlank()) {
+            val sig = "$syncEntity|${next?.alarm?.id.orEmpty()}|${next?.triggerMillis ?: 0L}"
             if (sig != lastSyncedSignature) {
                 lastSyncedSignature = sig
                 val haCfg = store.current.haConfig
                 syncExecutor.execute {
-                    HaClient.pushNextAlarm(haCfg, syncEntity, syncWebhook, next?.triggerMillis, next?.alarm)
+                    HaClient.pushNextAlarm(haCfg, syncEntity, "", next?.triggerMillis, next?.alarm)
                 }
             }
+        }
+        if (syncWebhook.isNotBlank()) {
+            if (!skipBridgeSync) {
+                HassClockBridge.pushEvent(appCtx, "sync")
+            }
+            scheduleCompanionSync(appCtx, am, enabled = true)
+        } else {
+            scheduleCompanionSync(appCtx, am, enabled = false)
+        }
+    }
+
+    private fun scheduleCompanionSync(context: Context, am: AlarmManager, enabled: Boolean) {
+        val pi = PendingIntent.getBroadcast(
+            context,
+            requestCode("companion_sync"),
+            Intent(context, AlarmReceiver::class.java).apply { action = ACTION_COMPANION_SYNC },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        am.cancel(pi)
+        if (enabled) {
+            am.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP,
+                System.currentTimeMillis() + AlarmManager.INTERVAL_FIFTEEN_MINUTES,
+                AlarmManager.INTERVAL_FIFTEEN_MINUTES,
+                pi,
+            )
         }
     }
 

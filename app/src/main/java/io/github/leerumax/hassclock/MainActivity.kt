@@ -27,6 +27,7 @@ import io.github.leerumax.hassclock.alarm.AlarmScheduler
 import io.github.leerumax.hassclock.alarm.TimerService
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HaClient
+import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.model.TimerItem
 import io.github.leerumax.hassclock.spotify.SpotifyClient
@@ -98,6 +99,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (nfcScanCallback != null) enableNfcForeground()
+        if (ClockStore.get(this).current.settings.nextAlarmWebhookUrl.isNotBlank()) {
+            HassClockBridge.pushEvent(this, "sync")
+        }
     }
 
     override fun onPause() {

@@ -17,6 +17,7 @@ import io.github.leerumax.hassclock.MainActivity
 import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HaClient
+import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.model.BedtimeConfig
 import io.github.leerumax.hassclock.widget.ClockWidgets
 import java.util.concurrent.Executors
@@ -42,6 +43,18 @@ object SleepModeController {
     fun hasNotificationPolicyAccess(context: Context): Boolean {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         return nm.isNotificationPolicyAccessGranted
+    }
+
+    /** Turns off Android Do Not Disturb immediately when an alarm rings (works offline & without HA). */
+    fun disableDndOnAlarm(context: Context): Boolean {
+        return runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (!nm.isNotificationPolicyAccessGranted) return false
+            if (nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+            }
+            true
+        }.getOrDefault(false)
     }
 
     fun openNotificationPolicySettings(context: Context) {
@@ -84,6 +97,7 @@ object SleepModeController {
         store.setSleepModeActive(enable)
 
         applyAndroidBedtimeMode(appCtx, cfg, enable)
+        HassClockBridge.pushEvent(appCtx, if (enable) "bedtime_on" else "bedtime_off")
 
         if (cfg.samsungRoutineBridge) {
             postSamsungRoutineBridgeNotification(appCtx, enable)

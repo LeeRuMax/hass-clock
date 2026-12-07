@@ -785,6 +785,7 @@ data class AppSettings(
     val awayFallbackSpotifyTitle: String = "",
     val nextAlarmSyncEntityId: String = "",
     val nextAlarmWebhookUrl: String = "",
+    val turnOffDndOnAlarm: Boolean = true,
     val buttonConfig: HaButtonConfig = HaButtonConfig(),
 ) {
     fun toJson() = JSONObject().apply {
@@ -799,6 +800,7 @@ data class AppSettings(
         put("awayFallbackSpotifyTitle", awayFallbackSpotifyTitle)
         put("nextAlarmSyncEntityId", nextAlarmSyncEntityId)
         put("nextAlarmWebhookUrl", nextAlarmWebhookUrl)
+        put("turnOffDndOnAlarm", turnOffDndOnAlarm)
         put("buttonConfig", buttonConfig.toJson())
     }
     companion object {
@@ -814,6 +816,7 @@ data class AppSettings(
             awayFallbackSpotifyTitle = o.optString("awayFallbackSpotifyTitle", ""),
             nextAlarmSyncEntityId = o.optString("nextAlarmSyncEntityId", ""),
             nextAlarmWebhookUrl = o.optString("nextAlarmWebhookUrl", ""),
+            turnOffDndOnAlarm = o.optBoolean("turnOffDndOnAlarm", true),
             buttonConfig = HaButtonConfig.fromJson(o.optJSONObject("buttonConfig")),
         )
     }

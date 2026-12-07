@@ -29,6 +29,7 @@ import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HaButtonListener
 import io.github.leerumax.hassclock.ha.HaClient
 import io.github.leerumax.hassclock.ha.HaServiceResult
+import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.ha.PhoneAudioResolver
 import io.github.leerumax.hassclock.model.*
 import io.github.leerumax.hassclock.sleep.SleepModeController
@@ -122,6 +123,13 @@ class AlarmService : Service() {
         val settings = store.current.settings
         val haCfg = store.current.haConfig
         val spCfg = store.current.spotifyConfig
+
+        // Turn off Android Do Not Disturb directly on the phone when an alarm rings (works offline & without HA)
+        if (settings.turnOffDndOnAlarm) {
+            SleepModeController.disableDndOnAlarm(this)
+        }
+        // Notify HA companion integration / webhook immediately that this alarm is ringing
+        HassClockBridge.pushEvent(this, "ringing", alarm.id)
 
         runCatching {
             startActivity(Intent(this, AlarmRingingActivity::class.java).apply {
@@ -795,6 +803,9 @@ class AlarmService : Service() {
             val mins = (overrideMinutes ?: alarm.snoozeMinutes).coerceIn(1, 60)
             AlarmScheduler.scheduleSnooze(this, alarm.id, mins, snoozeCount + 1)
         }
+        if (alarm != null) {
+            HassClockBridge.pushEvent(this, "snoozed", alarm.id)
+        }
         sendBroadcast(Intent(ACTION_RINGING_CLOSED).setPackage(packageName))
         cleanupAndStop()
     }
@@ -804,6 +815,9 @@ class AlarmService : Service() {
         val store = ClockStore.get(this)
         stopPlaybackOnly()
         stopService(Intent(this, WakeUpLightService::class.java))
+        if (alarm != null) {
+            HassClockBridge.pushEvent(this, "dismissed", alarm.id)
+        }
 
         if (alarm != null) {
             AlarmScheduler.cancelSnooze(this, alarm.id)

@@ -101,9 +101,10 @@ To make Samsung's native **Sleep Mode** (including Eye Comfort Shield, Power Sav
 1. **Routine 1 — Turn Samsung Sleep Mode ON:**
    - **If:** **Notification received** *(grant Modes and Routines Notification Access when prompted)* -> App: **HassClock** -> **Notification with specific keywords**: `Sleep Mode ON`
    - **Then:** **Modes** -> **Turn on mode** -> **Sleep**
-2. **Routine 2 — Turn Samsung Sleep Mode OFF** *(Samsung Routines does not offer a direct "Turn off mode" action, so pick either built-in workaround)*:
-   - **Option A (100% silent, works while locked):** Create an empty custom Mode named **Awake** (with no settings), then create a Routine: **If** Notification received from **HassClock** (`Sleep Mode OFF`) -> **Then** **Modes** -> **Turn on mode** -> **Awake** (immediately exits Sleep Mode and restores all settings).
-   - **Option B (returns to no active mode):** Create a Routine: **If** Notification received from **HassClock** (`Sleep Mode OFF`) -> **Then** **Bixby** -> **Ask Bixby**: `Turn off Sleep mode` *(may require unlocked screen depending on Bixby settings)*.
+2. **Routine 2 — Turn Samsung Sleep Mode OFF** *(Samsung Routines does not offer a direct "Turn off mode" action, so use the 1-minute auto-off dummy Mode trick — 100% silent, works while locked, and leaves no persistent icon)*:
+   - In **Modes**, tap **Add mode**, name it **Awake** (leave all settings empty), open **More options (`⋮`) -> Duration**, and set it to **1 minute**.
+   - In **Routines**, create a routine: **If** **Notification received** from **HassClock** (`Sleep Mode OFF`) -> **Then** **Modes** -> **Turn on mode** -> **Awake**.
+   - Result: **Sleep Mode** turns off immediately (restoring all settings and app restrictions), and **Awake** automatically turns itself off after 1 minute (`mode_id = 0`, no icon left in the status bar).
 
 ## Privacy
 

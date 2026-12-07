@@ -13,6 +13,7 @@ import io.github.leerumax.hassclock.data.ClockState
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.model.AppSettings
+import io.github.leerumax.hassclock.model.BedtimeConfig
 import io.github.leerumax.hassclock.model.ButtonPressAction
 import io.github.leerumax.hassclock.model.HaCache
 import io.github.leerumax.hassclock.model.HaConfig
@@ -21,6 +22,7 @@ import io.github.leerumax.hassclock.model.SoundSource
 import io.github.leerumax.hassclock.model.SpeakerType
 import io.github.leerumax.hassclock.model.TimerItem
 import io.github.leerumax.hassclock.model.WorldCity
+import io.github.leerumax.hassclock.sleep.SleepModeController
 import io.github.leerumax.hassclock.widget.ClockWidgets
 import io.github.leerumax.hassclock.widget.WidgetFormatters
 import io.github.leerumax.hassclock.widget.WidgetPrefs
@@ -78,11 +80,13 @@ object HassClockBridge {
         val worldCitiesChanged: Boolean,
         val stopwatch: WidgetStopwatchState,
         val stopwatchChanged: Boolean,
+        val bedtime: BedtimeConfig = BedtimeConfig(),
+        val bedtimeChanged: Boolean = false,
         val appliedCount: Int,
-        val requestedActions: List<String>, // "snooze", "dismiss"
+        val requestedActions: List<String>, // "snooze", "dismiss", "bedtime_on", "bedtime_off"
     ) {
         val anyChanged: Boolean
-            get() = alarmsChanged || settingsChanged || timersChanged || worldCitiesChanged || stopwatchChanged
+            get() = alarmsChanged || settingsChanged || timersChanged || worldCitiesChanged || stopwatchChanged || bedtimeChanged
     }
 
     private fun safeElapsedRealtime(): Long =
@@ -124,6 +128,7 @@ object HassClockBridge {
         now: ZonedDateTime = ZonedDateTime.now(),
         stopwatch: WidgetStopwatchState? = null,
         nowElapsedMs: Long = safeElapsedRealtime(),
+        effectiveBedtimeActive: Boolean? = null,
     ): JSONObject {
         val next = AlarmScheduler.findNextAlarm(state.alarms, now)
         val zone = now.zone
@@ -131,6 +136,8 @@ object HassClockBridge {
         val sw = stopwatch ?: WidgetStopwatchState()
         val swElapsedMs = if (sw.running) sw.currentElapsedMs(nowElapsedMs) else sw.accumulatedMs.coerceAtLeast(0L)
         val swStartedAtMs = if (sw.running) (nowMs - swElapsedMs).coerceAtLeast(0L) else 0L
+        val bed = state.bedtime
+        val isBedtimeActive = effectiveBedtimeActive ?: bed.sleepModeActiveNow
 
         return JSONObject().apply {
             put("protocol", PROTOCOL_VERSION)
@@ -138,7 +145,7 @@ object HassClockBridge {
             put("person", state.settings.personEntityId)
             put("device_name", deviceName)
             put("app_version", BuildConfig.VERSION_NAME)
-            put("bedtime_active", state.bedtime.sleepModeActiveNow)
+            put("bedtime_active", isBedtimeActive)
             put("active_alarm_id", activeAlarmId)
 
             // Backwards-compatible flat next-alarm fields for simple HA webhook automations & protocol v1
@@ -276,6 +283,32 @@ object HassClockBridge {
                 put("started_at_ms", swStartedAtMs)
                 put("laps", lapsArr)
             })
+
+            // Protocol v2: full editable bedtime routine
+            put("bedtime", JSONObject().apply {
+                put("enabled", bed.enabled)
+                put("active", isBedtimeActive)
+                put("bedtime_hour", bed.bedtimeHour)
+                put("bedtime_minute", bed.bedtimeMinute)
+                put("wake_hour", bed.wakeHour)
+                put("wake_minute", bed.wakeMinute)
+                put("days", JSONArray(bed.activeDays.sorted()))
+                put("wake_alarm_enabled", bed.wakeAlarmEnabled)
+                put("enable_dnd", bed.enableDnd)
+                put("enable_grayscale", bed.enableGrayscale)
+                put("enable_dark_mode", bed.enableDarkMode)
+                put("enable_dim_wallpaper", bed.enableDimWallpaper)
+                put("suppress_ambient_display", bed.suppressAmbientDisplay)
+                put("samsung_routine_bridge", bed.samsungRoutineBridge)
+                put("ha_bedtime_entity", bed.haBedtimeActions.firstOrNull()?.entityId.orEmpty())
+                put("ha_wake_entity", bed.haWakeActions.firstOrNull()?.entityId.orEmpty())
+                put("sleep_sound_uri", bed.sleepSoundUri)
+                put("sleep_sound_title", bed.sleepSoundTitle)
+                put("sleep_sound_media_type", bed.sleepSoundMediaType)
+                put("sleep_sound_speaker_entity_id", bed.sleepSoundSpeakerEntityId)
+                put("sleep_sound_speaker_name", bed.sleepSoundSpeakerName)
+                put("sleep_timer_minutes", bed.sleepTimerMinutes)
+            })
         }
     }
 
@@ -307,6 +340,7 @@ object HassClockBridge {
         val timers = state.timers.toMutableList()
         val worldCities = state.worldCities.toMutableList()
         var sw = stopwatch
+        var bedtime = state.bedtime
         val haCache = state.haCache
         val nowMs = now.toInstant().toEpochMilli()
 
@@ -315,6 +349,7 @@ object HassClockBridge {
         var timersChanged = false
         var worldCitiesChanged = false
         var stopwatchChanged = false
+        var bedtimeChanged = false
         var applied = 0
         val actions = mutableListOf<String>()
 
@@ -601,6 +636,83 @@ object HassClockBridge {
                         }
                     }
                 }
+                "set_bedtime_active" -> {
+                    val active = cmd.optBoolean("active", false)
+                    actions.add(if (active) "bedtime_on" else "bedtime_off")
+                    applied++
+                }
+                "update_bedtime" -> {
+                    var b = bedtime
+                    if (cmd.has("enabled")) b = b.copy(enabled = cmd.optBoolean("enabled", b.enabled))
+                    if (cmd.has("bedtime_hour")) b = b.copy(bedtimeHour = cmd.optInt("bedtime_hour", b.bedtimeHour).coerceIn(0, 23))
+                    if (cmd.has("bedtime_minute")) b = b.copy(bedtimeMinute = cmd.optInt("bedtime_minute", b.bedtimeMinute).coerceIn(0, 59))
+                    if (cmd.has("wake_hour")) b = b.copy(wakeHour = cmd.optInt("wake_hour", b.wakeHour).coerceIn(0, 23))
+                    if (cmd.has("wake_minute")) b = b.copy(wakeMinute = cmd.optInt("wake_minute", b.wakeMinute).coerceIn(0, 59))
+                    cmd.optJSONArray("days")?.let { dArr -> b = b.copy(activeDays = parseDaysArray(dArr)) }
+                    if (cmd.has("wake_alarm_enabled")) b = b.copy(wakeAlarmEnabled = cmd.optBoolean("wake_alarm_enabled", b.wakeAlarmEnabled))
+                    if (cmd.has("enable_dnd")) b = b.copy(enableDnd = cmd.optBoolean("enable_dnd", b.enableDnd))
+                    if (cmd.has("enable_grayscale")) b = b.copy(enableGrayscale = cmd.optBoolean("enable_grayscale", b.enableGrayscale))
+                    if (cmd.has("enable_dark_mode")) b = b.copy(enableDarkMode = cmd.optBoolean("enable_dark_mode", b.enableDarkMode))
+                    if (cmd.has("enable_dim_wallpaper")) b = b.copy(enableDimWallpaper = cmd.optBoolean("enable_dim_wallpaper", b.enableDimWallpaper))
+                    if (cmd.has("suppress_ambient_display")) b = b.copy(suppressAmbientDisplay = cmd.optBoolean("suppress_ambient_display", b.suppressAmbientDisplay))
+                    if (cmd.has("samsung_routine_bridge")) b = b.copy(samsungRoutineBridge = cmd.optBoolean("samsung_routine_bridge", b.samsungRoutineBridge))
+                    if (cmd.has("ha_bedtime_entity")) {
+                        val eid = cmd.optString("ha_bedtime_entity").trim()
+                        val nextActs = if (eid.isEmpty()) emptyList() else {
+                            val existing = b.haBedtimeActions.firstOrNull { it.entityId == eid }
+                            val friendly = existing?.friendlyName ?: haCache.routineTargets.firstOrNull { it.entityId == eid }?.name ?: eid
+                            listOf(HaEntityAction(eid, friendly, existing?.action ?: "turn_on"))
+                        }
+                        b = b.copy(haBedtimeActions = nextActs)
+                    }
+                    if (cmd.has("ha_wake_entity")) {
+                        val eid = cmd.optString("ha_wake_entity").trim()
+                        val nextActs = if (eid.isEmpty()) emptyList() else {
+                            val existing = b.haWakeActions.firstOrNull { it.entityId == eid }
+                            val friendly = existing?.friendlyName ?: haCache.routineTargets.firstOrNull { it.entityId == eid }?.name ?: eid
+                            listOf(HaEntityAction(eid, friendly, existing?.action ?: "turn_on"))
+                        }
+                        b = b.copy(haWakeActions = nextActs)
+                    }
+                    if (cmd.has("sleep_sound_uri")) b = b.copy(sleepSoundUri = cmd.optString("sleep_sound_uri").trim())
+                    if (cmd.has("sleep_sound_title")) b = b.copy(sleepSoundTitle = cmd.optString("sleep_sound_title").trim().take(128))
+                    if (cmd.has("sleep_sound_media_type")) {
+                        val mt = cmd.optString("sleep_sound_media_type").trim().lowercase()
+                        if (mt.isNotEmpty()) b = b.copy(sleepSoundMediaType = mt)
+                    }
+                    if (cmd.has("sleep_sound_speaker_entity_id")) {
+                        val eid = cmd.optString("sleep_sound_speaker_entity_id").trim()
+                        if (eid.isEmpty()) {
+                            b = b.copy(
+                                sleepSoundSpeakerType = SpeakerType.PHONE,
+                                sleepSoundSpeakerEntityId = "",
+                                sleepSoundSpeakerName = "",
+                                sleepSoundSpeakerIsMa = false,
+                            )
+                        } else {
+                            val cached = haCache.speakers.firstOrNull { it.entityId == eid }
+                            val name = cmd.optString("sleep_sound_speaker_name").trim().ifBlank { cached?.name ?: eid }
+                            b = b.copy(
+                                sleepSoundSpeakerType = SpeakerType.HA_SPEAKER,
+                                sleepSoundSpeakerEntityId = eid,
+                                sleepSoundSpeakerName = name,
+                                sleepSoundSpeakerIsMa = cached?.isMusicAssistant ?: false,
+                            )
+                        }
+                    }
+                    if (cmd.has("sleep_timer_minutes")) {
+                        b = b.copy(sleepTimerMinutes = cmd.optInt("sleep_timer_minutes", b.sleepTimerMinutes).coerceIn(5, 180))
+                    }
+                    if (b != bedtime) {
+                        bedtime = b
+                        bedtimeChanged = true
+                    }
+                    if (cmd.has("active")) {
+                        val active = cmd.optBoolean("active", false)
+                        actions.add(if (active) "bedtime_on" else "bedtime_off")
+                    }
+                    applied++
+                }
                 "snooze" -> {
                     actions.add("snooze")
                     applied++
@@ -622,6 +734,8 @@ object HassClockBridge {
             worldCitiesChanged = worldCitiesChanged,
             stopwatch = sw,
             stopwatchChanged = stopwatchChanged,
+            bedtime = bedtime,
+            bedtimeChanged = bedtimeChanged,
             appliedCount = applied,
             requestedActions = actions,
         )
@@ -969,12 +1083,14 @@ object HassClockBridge {
         if (urls.isEmpty()) return SyncResult(ok = false, error = "No webhook configured")
 
         val sw = WidgetPrefs.getStopwatch(appCtx)
+        val effectiveBedActive = SleepModeController.isEffectiveSleepModeActive(appCtx, state.bedtime)
         val body = buildPayload(
             state = state,
             event = event,
             activeAlarmId = activeAlarmId,
             stopwatch = sw,
             nowElapsedMs = safeElapsedRealtime(),
+            effectiveBedtimeActive = effectiveBedActive,
         ).toString()
 
         var lastErr = "Unreachable"
@@ -1010,7 +1126,10 @@ object HassClockBridge {
                         if (batch.stopwatchChanged) {
                             WidgetPrefs.saveStopwatch(appCtx, batch.stopwatch)
                         }
-                        if (batch.alarmsChanged || batch.settingsChanged) {
+                        if (batch.bedtimeChanged) {
+                            store.updateBedtime(syncToBridge = false) { batch.bedtime }
+                        }
+                        if (batch.alarmsChanged || batch.settingsChanged || batch.bedtimeChanged) {
                             AlarmScheduler.rescheduleAll(appCtx, skipBridgeSync = true)
                         } else if (batch.worldCitiesChanged || batch.stopwatchChanged) {
                             ClockWidgets.updateAll(appCtx)
@@ -1025,6 +1144,12 @@ object HassClockBridge {
                                 )
                                 "dismiss" -> appCtx.startService(
                                     Intent(appCtx, AlarmService::class.java).setAction(AlarmService.ACTION_DISMISS)
+                                )
+                                "bedtime_on" -> SleepModeController.setSleepMode(
+                                    appCtx, enable = true, runHaActions = true
+                                )
+                                "bedtime_off" -> SleepModeController.setSleepMode(
+                                    appCtx, enable = false, runHaActions = true
                                 )
                             }
                         }

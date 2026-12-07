@@ -589,4 +589,67 @@ class HassClockBridgeTest {
         assertEquals("birds.mp3", updated.spotifyTitle)
         assertEquals("music", updated.spotifyMediaType)
     }
+
+    @Test
+    fun bedtimePayloadAndBidirectionalCommandsRoundTrip() {
+        val st = ClockState(
+            bedtime = BedtimeConfig(
+                enabled = true,
+                bedtimeHour = 23,
+                bedtimeMinute = 15,
+                wakeHour = 6,
+                wakeMinute = 45,
+                activeDays = setOf(1, 2, 3, 4, 5),
+                samsungRoutineBridge = true,
+                sleepTimerMinutes = 45,
+            ),
+            haCache = HaCache(
+                speakers = listOf(HaSpeaker("media_player.bedroom", "Bedroom", isMusicAssistant = true)),
+                routineTargets = listOf(HaRoutineTarget("scene.night", "Night Scene", "scene")),
+            ),
+        )
+        val payload = HassClockBridge.buildPayload(st, "sync", effectiveBedtimeActive = true)
+        assertTrue(payload.getBoolean("bedtime_active"))
+        val bedJson = payload.getJSONObject("bedtime")
+        assertTrue(bedJson.getBoolean("enabled"))
+        assertTrue(bedJson.getBoolean("active"))
+        assertEquals(23, bedJson.getInt("bedtime_hour"))
+        assertEquals(15, bedJson.getInt("bedtime_minute"))
+        assertEquals(6, bedJson.getInt("wake_hour"))
+        assertEquals(45, bedJson.getInt("wake_minute"))
+        assertEquals(45, bedJson.getInt("sleep_timer_minutes"))
+
+        val cmds = JSONArray().apply {
+            put(
+                JSONObject()
+                    .put("type", "update_bedtime")
+                    .put("enabled", true)
+                    .put("bedtime_hour", 22)
+                    .put("bedtime_minute", 45)
+                    .put("wake_hour", 7)
+                    .put("wake_minute", 15)
+                    .put("days", JSONArray(listOf(1, 2, 3, 4, 5, 6, 7)))
+                    .put("enable_grayscale", false)
+                    .put("ha_bedtime_entity", "scene.night")
+                    .put("sleep_sound_uri", "library://playlist/9")
+                    .put("sleep_sound_title", "Rain Sounds")
+                    .put("sleep_sound_speaker_entity_id", "media_player.bedroom")
+                    .put("sleep_timer_minutes", 30),
+            )
+            put(JSONObject().put("type", "set_bedtime_active").put("active", false))
+        }
+        val res = HassClockBridge.applyStateCommands(st, cmds)
+        assertTrue(res.bedtimeChanged)
+        assertEquals(22, res.bedtime.bedtimeHour)
+        assertEquals(45, res.bedtime.bedtimeMinute)
+        assertEquals(7, res.bedtime.wakeHour)
+        assertEquals(15, res.bedtime.wakeMinute)
+        assertEquals(setOf(1, 2, 3, 4, 5, 6, 7), res.bedtime.activeDays)
+        assertFalse(res.bedtime.enableGrayscale)
+        assertEquals("scene.night", res.bedtime.haBedtimeActions.firstOrNull()?.entityId)
+        assertEquals("Rain Sounds", res.bedtime.sleepSoundTitle)
+        assertEquals("media_player.bedroom", res.bedtime.sleepSoundSpeakerEntityId)
+        assertTrue(res.bedtime.sleepSoundSpeakerIsMa)
+        assertEquals(listOf("bedtime_off"), res.requestedActions)
+    }
 }

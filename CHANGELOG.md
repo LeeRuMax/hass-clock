@@ -2,6 +2,12 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.8.0] - 2026-12-08
+### Added
+- **Full Bidirectional Bedtime Routine Sync (`protocol: 2`):**
+  - Exchanges the complete `bedtime` routine configuration (schedule on/off, live effective active state including Samsung Sleep Mode `mode_id == 100`, bedtime & wake times, repeat days, wake-alarm toggle, phone sleep effects, Samsung Routines bridge toggle, HA bedtime/wake actions, and sleep sound speaker/media/timer) with [LeeRuMax/hass-clock-integration `v0.4.0+`](https://github.com/LeeRuMax/hass-clock-integration).
+  - Handles inbound `set_bedtime_active` (toggle Sleep Mode directly from HA dashboards, `switch.hassclock_<name>_bedtime_mode`, or Node-RED/automations) and `update_bedtime` commands, with automatic debounced sync back to HA whenever you edit Bedtime in the app.
+
 ## [0.7.3] - 2026-12-07
 ### Improved
 - **Live Samsung Sleep Mode detection & auto-off on alarm dismiss (`SleepModeController.kt`, `BedtimeScreen.kt`, `AlarmService.kt`, `AlarmReceiver.kt`, `ClockWidgets.kt`):**

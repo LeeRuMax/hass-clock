@@ -143,7 +143,10 @@ class ClockStore private constructor(context: Context) {
     fun findAlarm(id: String): Alarm? = _state.value.alarms.firstOrNull { it.id == id }
 
     @Synchronized
-    fun updateBedtime(transform: (BedtimeConfig) -> BedtimeConfig): BedtimeConfig {
+    fun updateBedtime(
+        syncToBridge: Boolean = true,
+        transform: (BedtimeConfig) -> BedtimeConfig,
+    ): BedtimeConfig {
         val next = transform(_state.value.bedtime)
         _state.value = _state.value.copy(bedtime = next)
         prefs.edit().putString(KEY_BEDTIME, next.toJson().toString()).apply()
@@ -158,6 +161,9 @@ class ClockStore private constructor(context: Context) {
             isBedtimeWakeAlarm = true,
         )
         upsertAlarm(updatedWake)
+        if (syncToBridge) {
+            io.github.leerumax.hassclock.ha.HassClockBridge.pushEventDebounced(appContext)
+        }
         return next
     }
 

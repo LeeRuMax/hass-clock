@@ -126,6 +126,8 @@ data class Alarm(
     val requireNfcTagName: String = "",
     val buttonEntityIdOverride: String = "",
     val buttonNameOverride: String = "",
+    /** Per-alarm override for pre-alarm quiet notification minutes (-1 = inherit AppSettings.preAlarmMinutes). */
+    val preAlarmMinutes: Int = -1,
 ) {
     fun formattedTime(): String = "%02d:%02d".format(hour, minute)
 
@@ -182,6 +184,7 @@ data class Alarm(
         put("requireNfcTagName", requireNfcTagName)
         put("buttonEntityIdOverride", buttonEntityIdOverride)
         put("buttonNameOverride", buttonNameOverride)
+        put("preAlarmMinutes", preAlarmMinutes)
     }
 
     companion object {
@@ -213,7 +216,7 @@ data class Alarm(
                 haSpeakerEntityId = o.optString("haSpeakerEntityId", ""),
                 haSpeakerName = o.optString("haSpeakerName", ""),
                 haSpeakerIsMusicAssistant = o.optBoolean("haSpeakerIsMusicAssistant", false),
-                volumePercent = o.optInt("volumePercent", 65).coerceIn(10, 100),
+                volumePercent = o.optInt("volumePercent", 65).coerceIn(5, 100),
                 fadeInSeconds = o.optInt("fadeInSeconds", 30).coerceIn(0, 120),
                 vibrate = o.optBoolean("vibrate", true),
                 snoozeEnabled = o.optBoolean("snoozeEnabled", true),
@@ -238,6 +241,7 @@ data class Alarm(
                 requireNfcTagName = o.optString("requireNfcTagName", ""),
                 buttonEntityIdOverride = o.optString("buttonEntityIdOverride", ""),
                 buttonNameOverride = o.optString("buttonNameOverride", ""),
+                preAlarmMinutes = o.optInt("preAlarmMinutes", -1).let { if (it < 0) -1 else it.coerceIn(0, 120) },
             )
         }
     }

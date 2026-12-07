@@ -31,6 +31,7 @@ import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.alarm.TimerService
 import io.github.leerumax.hassclock.data.ClockState
 import io.github.leerumax.hassclock.data.ClockStore
+import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.model.TimerItem
 import io.github.leerumax.hassclock.model.VoiceAnnounceMode
 import io.github.leerumax.hassclock.ui.components.HaIcons
@@ -124,11 +125,13 @@ fun TimersScreen(
                                 }
                             }
                             TimerService.sync(ctx)
+                            HassClockBridge.pushEventDebounced(ctx, "sync")
                         },
                         onToggleVoice = {
                             store.updateTimers { list ->
                                 list.map { t -> if (t.id == timer.id) t.copy(announceViaVoice = !t.announceViaVoice) else t }
                             }
+                            HassClockBridge.pushEventDebounced(ctx, "sync")
                         },
                         onAddMinute = {
                             val now = System.currentTimeMillis()
@@ -141,6 +144,7 @@ fun TimersScreen(
                                 }
                             }
                             TimerService.sync(ctx)
+                            HassClockBridge.pushEventDebounced(ctx, "sync")
                         },
                         onReset = {
                             store.updateTimers { list ->
@@ -150,10 +154,12 @@ fun TimersScreen(
                                 }
                             }
                             TimerService.sync(ctx)
+                            HassClockBridge.pushEventDebounced(ctx, "sync")
                         },
                         onDelete = {
                             store.updateTimers { list -> list.filterNot { it.id == timer.id } }
                             TimerService.sync(ctx)
+                            HassClockBridge.pushEventDebounced(ctx, "sync")
                         },
                     )
                 }
@@ -188,6 +194,7 @@ fun TimersScreen(
                     )
                 }
                 TimerService.sync(ctx)
+                HassClockBridge.pushEventDebounced(ctx, "sync")
                 showAddDialog = false
             },
             onDismiss = { showAddDialog = false },

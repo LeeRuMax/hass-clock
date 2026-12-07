@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.data.ClockState
+import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.ui.components.HaCard
 import io.github.leerumax.hassclock.ui.theme.HaBlue
 import io.github.leerumax.hassclock.widget.ClockWidgets
@@ -155,6 +156,7 @@ fun StopwatchScreen(
                         WidgetPrefs.saveStopwatch(ctx, WidgetStopwatchState())
                         ClockWidgets.updateAll(ctx)
                     }
+                    HassClockBridge.pushEventDebounced(ctx, "sync")
                 },
                 enabled = sw.running || displayMs > 0L,
                 shape = RoundedCornerShape(12.dp),
@@ -171,6 +173,7 @@ fun StopwatchScreen(
                     val next = sw.toggled(SystemClock.elapsedRealtime())
                     WidgetPrefs.saveStopwatch(ctx, next)
                     ClockWidgets.updateAll(ctx)
+                    HassClockBridge.pushEventDebounced(ctx, "sync")
                 },
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f).height(52.dp),

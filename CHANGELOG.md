@@ -2,6 +2,17 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.7.0] - 2026-12-07
+
+- **Bidirectional Companion Webhook Protocol v2 (`protocol: 2`, 100% v1 backwards-compatible):**
+  - **Full Editable Alarm Sync (`alarms[]` + `update_alarm`):** Exchanges and applies every per-alarm setting between HassClock Android and [LeeRuMax/hass-clock-integration](https://github.com/LeeRuMax/hass-clock-integration) `v0.3.0` — speaker type & entity (with Music Assistant & Spotify Connect lookup), volume (5–100%) and fade-in ramp, sound source/URI/title/media type/shuffle, wake-up light toggle/duration/lights/areas/Kelvin range, snooze minutes, per-alarm pre-alarm minutes, home-only guard, HA auto-skip condition, HA on-ring / on-dismiss entity actions, and NFC tag ID.
+  - **Device Settings Sync (`device_settings` + `update_settings`):** Bidirectional sync for local Do Not Disturb off on alarm, `person.*` home presence entity, and physical Home Assistant button configuration (enabled, entity, single/double/long press actions, and timer control).
+  - **Timers Sync (`timers[]` + `timer_start` / `timer_pause` / `timer_cancel`):** Start, create, pause, and cancel countdown timers remotely from HA and keep `TimerService` notifications & ringing state synced with Home Assistant.
+  - **World Clock Sync (`world_clocks[]` + `world_clock_add` / `world_clock_remove`):** Add validated IANA time zones and remove world clocks bidirectionally, refreshing home-screen widgets automatically.
+  - **Live Stopwatch Sync (`stopwatch` + `stopwatch_action`):** Sync running state, wall-clock `started_at_ms` for smooth live ticking in HA, elapsed time, and lap splits, plus remote `start` / `pause` / `lap` / `reset` commands synced with both the in-app stopwatch and home-screen widget.
+  - **Debounced Background Sync:** Local changes to timers, world clocks, stopwatch, physical button settings, person entity, and DND-off automatically trigger debounced off-UI-thread sync when a Companion Webhook is configured (zero overhead in standalone mode).
+- **Documentation:** Updated README Companion Webhook setup path (`Settings -> Clock & alarm -> HA Companion Webhook`) and documented pairing with the 4 Lovelace cards in `hass-clock-integration v0.3.0`.
+
 ## [0.6.0] - 2026-12-07
 
 - **Full 5-Language Internationalization:** Extracted all user-facing strings across every screen, dialog, activity, service, notification, home-screen widget, and widget picker preview into Android string resources for **English** (default fallback), **Nederlands (Dutch)**, **Deutsch (German)**, **Français (French)**, and **Español (Spanish)**, including locale-aware weekday labels, country names, date formatting, and pluralized relative time / voice announcements.

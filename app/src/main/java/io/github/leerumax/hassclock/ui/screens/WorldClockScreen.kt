@@ -24,6 +24,7 @@ import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.alarm.AlarmScheduler
 import io.github.leerumax.hassclock.data.ClockState
 import io.github.leerumax.hassclock.data.ClockStore
+import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.model.WorldCity
 import io.github.leerumax.hassclock.ui.components.HaCard
 import io.github.leerumax.hassclock.ui.components.HaIcons
@@ -184,6 +185,7 @@ fun WorldClockScreen(
                                 onClick = {
                                     store.updateWorldCities { list -> list.filterNot { it.zoneId == city.zoneId } }
                                     ClockWidgets.updateAll(ctx)
+                                    HassClockBridge.pushEventDebounced(ctx, "sync")
                                 },
                                 modifier = Modifier.size(32.dp),
                             ) {
@@ -212,6 +214,7 @@ fun WorldClockScreen(
             onSelect = { city ->
                 store.updateWorldCities { it + city }
                 ClockWidgets.updateAll(ctx)
+                HassClockBridge.pushEventDebounced(ctx, "sync")
                 showAddCity = false
             },
             onDismiss = { showAddCity = false },

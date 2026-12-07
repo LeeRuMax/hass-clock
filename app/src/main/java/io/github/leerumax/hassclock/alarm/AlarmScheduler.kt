@@ -189,9 +189,10 @@ object AlarmScheduler {
                 if (hasWakeLight && wakeMs > nowMs + 5_000L) {
                     schedulePreAlarm(appCtx, am, ACTION_WAKEUP_LIGHT, alarm.id, wakeMs)
                 }
-                if (settings.preAlarmMinutes > 0) {
+                val preMin = if (alarm.preAlarmMinutes >= 0) alarm.preAlarmMinutes else settings.preAlarmMinutes
+                if (preMin > 0) {
                     val preMs = minOf(
-                        triggerMs - settings.preAlarmMinutes * 60_000L,
+                        triggerMs - preMin * 60_000L,
                         if (hasWakeLight) wakeMs - 5 * 60_000L else Long.MAX_VALUE,
                     )
                     if (preMs > nowMs + 5_000L) {

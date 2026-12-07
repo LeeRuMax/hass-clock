@@ -422,6 +422,7 @@ fun SettingsDialog(
                         enabled = caps.haConnected,
                         onCheckedChange = { v ->
                             store.updateSettings { it.copy(buttonConfig = it.buttonConfig.copy(enabled = v)) }
+                            HassClockBridge.pushEventDebounced(ctx, "sync")
                         },
                     )
                     if (caps.haConnected && btnCfg.enabled) {
@@ -445,21 +446,30 @@ fun SettingsDialog(
                         HaSegmentedRow(
                             options = pressOpts,
                             selected = btnCfg.singleAction,
-                            onSelect = { a -> store.updateSettings { it.copy(buttonConfig = it.buttonConfig.copy(singleAction = a)) } },
+                            onSelect = { a ->
+                                store.updateSettings { it.copy(buttonConfig = it.buttonConfig.copy(singleAction = a)) }
+                                HassClockBridge.pushEventDebounced(ctx, "sync")
+                            },
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(stringResource(R.string.settings_btn_double_press), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
                         HaSegmentedRow(
                             options = pressOpts,
                             selected = btnCfg.doubleAction,
-                            onSelect = { a -> store.updateSettings { it.copy(buttonConfig = it.buttonConfig.copy(doubleAction = a)) } },
+                            onSelect = { a ->
+                                store.updateSettings { it.copy(buttonConfig = it.buttonConfig.copy(doubleAction = a)) }
+                                HassClockBridge.pushEventDebounced(ctx, "sync")
+                            },
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(stringResource(R.string.settings_btn_long_press), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
                         HaSegmentedRow(
                             options = pressOpts,
                             selected = btnCfg.longAction,
-                            onSelect = { a -> store.updateSettings { it.copy(buttonConfig = it.buttonConfig.copy(longAction = a)) } },
+                            onSelect = { a ->
+                                store.updateSettings { it.copy(buttonConfig = it.buttonConfig.copy(longAction = a)) }
+                                HassClockBridge.pushEventDebounced(ctx, "sync")
+                            },
                         )
                         Spacer(Modifier.height(6.dp))
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline)
@@ -468,6 +478,7 @@ fun SettingsDialog(
                             checked = btnCfg.controlTimers,
                             onCheckedChange = { v ->
                                 store.updateSettings { it.copy(buttonConfig = it.buttonConfig.copy(controlTimers = v)) }
+                                HassClockBridge.pushEventDebounced(ctx, "sync")
                             },
                         )
                     }
@@ -817,6 +828,7 @@ fun SettingsDialog(
                         checked = state.settings.turnOffDndOnAlarm,
                         onCheckedChange = { on ->
                             store.updateSettings { it.copy(turnOffDndOnAlarm = on) }
+                            HassClockBridge.pushEventDebounced(ctx, "sync")
                             if (on && !SleepModeController.hasNotificationPolicyAccess(ctx)) {
                                 SleepModeController.openNotificationPolicySettings(ctx)
                             }
@@ -965,6 +977,7 @@ fun SettingsDialog(
             noneLabel = stringResource(R.string.common_none),
             onSelect = { picked ->
                 store.updateSettings { it.copy(personEntityId = picked?.entityId.orEmpty()) }
+                HassClockBridge.pushEventDebounced(ctx, "sync")
                 showPersonPicker = false
             },
             onDismiss = { showPersonPicker = false },
@@ -987,6 +1000,7 @@ fun SettingsDialog(
                         )
                     )
                 }
+                HassClockBridge.pushEventDebounced(ctx, "sync")
                 showButtonPicker = false
             },
             onDismiss = { showButtonPicker = false },

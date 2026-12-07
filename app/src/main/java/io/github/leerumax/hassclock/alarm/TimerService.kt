@@ -19,6 +19,7 @@ import io.github.leerumax.hassclock.MainActivity
 import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HaButtonListener
+import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.ha.VoiceAnnouncer
 import io.github.leerumax.hassclock.model.ButtonPressAction
 import io.github.leerumax.hassclock.model.TimerItem
@@ -70,6 +71,7 @@ class TimerService : Service() {
             }
             if (changed) {
                 store.updateTimers { next }
+                HassClockBridge.pushEventDebounced(this@TimerService, "sync")
             }
 
             // Trigger Home Assistant / voice webhook speaker announcement for newly finished timers
@@ -147,6 +149,7 @@ class TimerService : Service() {
                 announcedTimerIds.clear()
                 spokenSuccessfullyIds.clear()
                 stopTimerSound()
+                HassClockBridge.pushEventDebounced(this, "sync")
             }
             ACTION_ADD_MINUTE -> {
                 val now = System.currentTimeMillis()
@@ -161,6 +164,7 @@ class TimerService : Service() {
                     }
                 }
                 stopTimerSound()
+                HassClockBridge.pushEventDebounced(this, "sync")
             }
         }
         val timers = ClockStore.get(this).current.timers

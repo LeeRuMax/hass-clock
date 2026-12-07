@@ -19,6 +19,7 @@ import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.alarm.AlarmReceiver
 import io.github.leerumax.hassclock.alarm.AlarmScheduler
 import io.github.leerumax.hassclock.data.ClockStore
+import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.util.LocaleHelper
 import java.time.ZonedDateTime
 
@@ -486,11 +487,13 @@ abstract class BaseClockWidgetProvider(private val kind: WidgetKind) : AppWidget
                 val next = WidgetPrefs.getStopwatch(context).toggled(SystemClock.elapsedRealtime())
                 WidgetPrefs.saveStopwatch(context, next)
                 ClockWidgets.updateAll(context)
+                HassClockBridge.pushEventDebounced(context, "sync")
             }
 
             ClockWidgets.ACTION_WIDGET_SW_RESET -> {
                 WidgetPrefs.saveStopwatch(context, WidgetStopwatchState())
                 ClockWidgets.updateAll(context)
+                HassClockBridge.pushEventDebounced(context, "sync")
             }
         }
     }

@@ -205,6 +205,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     TimerService.sync(this)
+                    HassClockBridge.pushEventDebounced(this, "sync")
                 }
                 initialTab = 2
             }

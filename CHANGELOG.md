@@ -2,6 +2,10 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.7.1] - 2026-12-07
+### Added
+- **Delete phone timers from Home Assistant (`timer_delete`):** Handles inbound `timer_delete` commands from `custom:hassclock-timers-card` (`hass-clock-integration v0.3.1+`) and removes the matching timer on the phone.
+
 ## [0.7.0] - 2026-12-07
 
 - **Bidirectional Companion Webhook Protocol v2 (`protocol: 2`, 100% v1 backwards-compatible):**

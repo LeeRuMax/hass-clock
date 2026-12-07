@@ -541,6 +541,13 @@ object HassClockBridge {
                         applied++
                     }
                 }
+                "timer_delete" -> {
+                    val id = cmd.optString("timer_id").trim()
+                    if (id.isNotEmpty() && timers.removeAll { it.id == id }) {
+                        timersChanged = true
+                        applied++
+                    }
+                }
                 "world_clock_add" -> {
                     val zid = cmd.optString("zone_id").trim()
                     val validZone = zid.isNotEmpty() && runCatching { ZoneId.of(zid) }.isSuccess

@@ -760,23 +760,34 @@ object HassClockBridge {
         }
 
         // Sound source / URI / title / media type / shuffle
+        val rawSoundUri = if (cmd.has("sound_uri")) cmd.optString("sound_uri").trim() else null
         val nextSoundSource = if (cmd.has("sound_source")) {
             when (cmd.optString("sound_source").trim().lowercase()) {
                 "system_alarm" -> SoundSource.SYSTEM_ALARM
-                "music_assistant" -> SoundSource.MUSIC_ASSISTANT
+                "music_assistant", "ha_media" -> SoundSource.MUSIC_ASSISTANT
                 "spotify" -> SoundSource.SPOTIFY
+                else -> a.soundSource
+            }
+        } else if (!rawSoundUri.isNullOrBlank()) {
+            when {
+                rawSoundUri.startsWith("spotify:", ignoreCase = true) ||
+                    rawSoundUri.contains("open.spotify.com", ignoreCase = true) -> SoundSource.SPOTIFY
+                rawSoundUri.startsWith("media-source://", ignoreCase = true) ||
+                    rawSoundUri.startsWith("library://", ignoreCase = true) ||
+                    rawSoundUri.startsWith("radiobrowser://", ignoreCase = true) ||
+                    rawSoundUri.startsWith("http://", ignoreCase = true) ||
+                    rawSoundUri.startsWith("https://", ignoreCase = true) -> SoundSource.MUSIC_ASSISTANT
                 else -> a.soundSource
             }
         } else a.soundSource
         if (nextSoundSource != a.soundSource) {
             a = a.copy(soundSource = nextSoundSource)
         }
-        if (cmd.has("sound_uri")) {
-            val uri = cmd.optString("sound_uri").trim()
+        if (rawSoundUri != null) {
             a = if (nextSoundSource == SoundSource.SYSTEM_ALARM) {
-                a.copy(ringtoneUri = uri)
+                a.copy(ringtoneUri = rawSoundUri)
             } else {
-                a.copy(spotifyUri = uri)
+                a.copy(spotifyUri = rawSoundUri)
             }
         }
         if (cmd.has("sound_title")) {

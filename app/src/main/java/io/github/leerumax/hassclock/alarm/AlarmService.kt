@@ -274,7 +274,13 @@ class AlarmService : Service() {
                 }
                 when {
                     alarm.soundSource == SoundSource.MUSIC_ASSISTANT && alarm.spotifyUri.isNotBlank() -> {
-                        startMusicOnPhoneWithFallback(store, spCfg, alarm, "Music Assistant")
+                        if (alarm.spotifyUri.trim().startsWith("media-source://", ignoreCase = true)) {
+                            // HA media-source:// URIs resolve server-side for HA speakers; on the phone's own speaker
+                            // play the phone's local alarm ringtone/audio file immediately and reliably.
+                            startLocalSound(alarm)
+                        } else {
+                            startMusicOnPhoneWithFallback(store, spCfg, alarm, "Music Assistant")
+                        }
                     }
                     alarm.soundSource == SoundSource.SPOTIFY && (isSpotifyUri || alarm.spotifyTitle.isNotBlank() || alarm.spotifyUri.isNotBlank()) -> {
                         if (isSpotifyUri) {
@@ -535,9 +541,11 @@ class AlarmService : Service() {
 
     private fun startOnHaSpeaker(haCfg: HaConfig, haCache: HaCache, alarm: Alarm): Boolean {
         // Resolve the best target entity (if Music Assistant media was chosen on a raw Cast/Sonos entity, map to matching MA speaker if available)
+        val uriToPlay = alarm.spotifyUri.trim()
+        val isMediaSource = uriToPlay.startsWith("media-source://", ignoreCase = true)
         val cachedSpk = haCache.speakers.firstOrNull { it.entityId == alarm.haSpeakerEntityId }
         val resolvedIsMa = alarm.haSpeakerIsMusicAssistant || (cachedSpk?.isMusicAssistant == true)
-        val targetEntityId = if (alarm.soundSource == SoundSource.MUSIC_ASSISTANT && !resolvedIsMa && cachedSpk != null) {
+        val targetEntityId = if (!isMediaSource && alarm.soundSource == SoundSource.MUSIC_ASSISTANT && !resolvedIsMa && cachedSpk != null) {
             haCache.speakers.firstOrNull {
                 it.isMusicAssistant && it.state != "unavailable" && (
                     (cachedSpk.areaName.isNotBlank() && it.areaName.equals(cachedSpk.areaName, ignoreCase = true)) ||
@@ -547,13 +555,12 @@ class AlarmService : Service() {
         } else {
             alarm.haSpeakerEntityId
         }
-        val useMaService = resolvedIsMa || haCache.speakers.any { it.entityId == targetEntityId && it.isMusicAssistant }
+        val useMaService = !isMediaSource && (resolvedIsMa || haCache.speakers.any { it.entityId == targetEntityId && it.isMusicAssistant })
         activeHaSpeakerEntityId = targetEntityId
 
         val startVol = if (alarm.fadeInSeconds > 0) (alarm.volumePercent / 4).coerceAtLeast(8) else alarm.volumePercent
         HaClient.setSpeakerVolume(haCfg, targetEntityId, startVol)
 
-        val uriToPlay = alarm.spotifyUri.trim()
         val playRes = if (uriToPlay.isNotBlank()) {
             HaClient.playOnHaSpeakerDetailed(
                 config = haCfg,

@@ -479,19 +479,31 @@ object HaClient {
         val trimmed = mediaUri.trim()
         if (trimmed.isEmpty()) return HaServiceResult(-1, "No media selected")
         val norm = ClockMath.normalizeSpotifyUri(trimmed)
-        // Prefer Music Assistant service when playing on a Music Assistant speaker/group
-        if (isMusicAssistant) {
-            val maRes = MusicAssistantClient.playMediaDetailed(config, speakerEntityId, norm, mediaType, shuffle, radioMode)
+        val lowerPath = norm.substringBefore('?').lowercase()
+        val isMediaSource = lowerPath.startsWith("media-source://")
+        val isAudioFile = lowerPath.endsWith(".mp3") || lowerPath.endsWith(".wav") ||
+            lowerPath.endsWith(".ogg") || lowerPath.endsWith(".flac") ||
+            lowerPath.endsWith(".m4a") || lowerPath.endsWith(".aac")
+        val isHttpUrl = lowerPath.startsWith("http://") || lowerPath.startsWith("https://")
+        val effectiveType = when {
+            mediaType.isBlank() -> if (isMediaSource || isAudioFile || isHttpUrl) "music" else "playlist"
+            mediaType.equals("playlist", ignoreCase = true) && (isMediaSource || isAudioFile || isHttpUrl) -> "music"
+            else -> mediaType
+        }
+        // Prefer Music Assistant service when playing non-media-source items on a Music Assistant speaker/group.
+        // Local HA /media and Radio Browser media-source:// URIs are resolved natively by media_player.play_media.
+        if (isMusicAssistant && !isMediaSource) {
+            val maRes = MusicAssistantClient.playMediaDetailed(config, speakerEntityId, norm, effectiveType, shuffle, radioMode)
             if (maRes.ok) return maRes
             // If MA itself explicitly rejected the item (HTTP 500 e.g. "There is nothing to play here" / provider auth expired),
             // do not repeat the exact same failing call via media_player.play_media on the same MA entity.
             if (maRes.code == 500) return maRes
         }
-        // Standard Home Assistant media_player.play_media fallback (Sonos, Cast, etc.)
+        // Standard Home Assistant media_player.play_media (works with Cast, Sonos, ESPHome, VLC, DLNA, and HA /media!)
         val body = JSONObject().apply {
             put("entity_id", speakerEntityId)
             put("media_content_id", norm)
-            put("media_content_type", mediaType.ifBlank { "music" })
+            put("media_content_type", effectiveType)
         }
         return callServiceDetailed(config, "media_player", "play_media", body)
     }

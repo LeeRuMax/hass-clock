@@ -2,6 +2,11 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.7.2] - 2026-12-07
+### Improved
+- **Local Home Assistant `/media` & non-Music-Assistant speaker playback:** `media-source://...` URIs (local HA `/media` audio files and Radio Browser items picked from `custom:hassclock-card`'s new visual Media Browser in `hass-clock-integration v0.3.2+`) now route directly through native Home Assistant `media_player.play_media` with `media_content_type: "music"` on any HA speaker (Google Cast, Sonos, ESPHome, VLC, DLNA, or Music Assistant), with immediate reliable fallback to the phone's own alarm ringtone when the speaker is set to **Phone**.
+- **Smarter `update_alarm` media-source inference:** Automatically detects `media-source://`, `http(s)://`, `library://`, `radiobrowser://`, and `spotify:` URIs when edited from Home Assistant even if `sound_source` is omitted or set to `ha_media`.
+
 ## [0.7.1] - 2026-12-07
 ### Added
 - **Delete phone timers from Home Assistant (`timer_delete`):** Handles inbound `timer_delete` commands from `custom:hassclock-timers-card` (`hass-clock-integration v0.3.1+`) and removes the matching timer on the phone.

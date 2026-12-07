@@ -564,4 +564,29 @@ class HassClockBridgeTest {
         assertEquals(5, parsed.volumePercent)
         assertEquals(15, parsed.preAlarmMinutes)
     }
+
+    @Test
+    fun updateAlarmHandlesHaLocalMediaSourceWithoutExplicitSoundSource() {
+        val st = ClockState(
+            alarms = listOf(Alarm(id = "a1", hour = 7, minute = 0, soundSource = SoundSource.SYSTEM_ALARM)),
+        )
+        val cmds = JSONArray().put(
+            JSONObject()
+                .put("type", "update_alarm")
+                .put("alarm_id", "a1")
+                .put("speaker_entity_id", "media_player.bedroom_cast")
+                .put("sound_uri", "media-source://media_source/local/birds.mp3")
+                .put("sound_title", "birds.mp3")
+                .put("sound_media_type", "music"),
+        )
+        val res = HassClockBridge.applyStateCommands(st, cmds)
+        assertTrue(res.alarmsChanged)
+        val updated = res.alarms.first()
+        assertEquals(SpeakerType.HA_SPEAKER, updated.speakerType)
+        assertEquals("media_player.bedroom_cast", updated.haSpeakerEntityId)
+        assertEquals(SoundSource.MUSIC_ASSISTANT, updated.soundSource)
+        assertEquals("media-source://media_source/local/birds.mp3", updated.spotifyUri)
+        assertEquals("birds.mp3", updated.spotifyTitle)
+        assertEquals("music", updated.spotifyMediaType)
+    }
 }

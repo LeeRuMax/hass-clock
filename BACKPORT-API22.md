@@ -51,15 +51,26 @@ Autres ajouts :
   - les WebSockets (`HaButtonListener`, `HaRegistrySync`) envoient désormais le SNI et
     vérifient le nom d'hôte (l'ancienne méthode `createSocket()` + `connect()` ne le
     faisait pas).
-- **Démarrage lent des flux radio** : sous Android 5–6, `MediaPlayer` remplit une plus
-  grande mémoire tampon avant d'être prêt (environ 5 à 10 s). Les minuteries partaient de la
-  demande de préparation et coupaient la lecture dès son démarrage (constaté sur
-  l'aperçu en API 22 : `start` immédiatement suivi de `stop`/`reset`). Corrections :
-  - aperçu : la durée d'aperçu démarre au début réel de la lecture, avec un plafond
-    de 20 s pour la préparation ;
-  - alarme : sous API 24, un flux encore en préparation au bout de 8 s obtient
-    12 s de plus avant la sonnerie de secours. Une erreur du lecteur déclenche
-    toujours la sonnerie de secours immédiatement.
+- **Lecture radio / streaming sous API 24** (`compat/LegacyStreamPlayer.kt`).
+  Diagnostic sur émulateur API 22 : la piste audio est créée sur `STREAM_ALARM` avec un
+  volume correct, mais elle reste en état « filling » (aucune donnée décodée). Les logs
+  montrent `IMediaHTTPConnection: requested 21632, got 4294967295` puis
+  `NuCachedSource2: caching reached eos`. La couche HTTP interne de `MediaPlayer` échoue
+  en se reconnectant au flux à une position donnée (requête `Range`), ce qu'un flux radio
+  en direct ne gère pas. NuPlayer traite ensuite l'échec comme une fin de flux, sans
+  erreur : l'alarme ou l'aperçu restent silencieux et la sonnerie de secours ne se
+  déclenche pas. Android 7 n'a pas ce problème.
+  Sous API 24, les flux passent donc par **Media3 ExoPlayer + OkHttp** (qui réutilise
+  le magasin TLS de `Tls.kt` et gère aussi `ICY 200 OK` et les redirections
+  http↔https), avec un délai de 15 s avant la sonnerie de secours. Une erreur
+  de lecture déclenche la sonnerie de secours immédiatement. À partir de l'API 24, le
+  `MediaPlayer` d'origine reste utilisé.
+  Dépendances ajoutées : `media3-exoplayer`, `media3-exoplayer-hls`,
+  `media3-datasource-okhttp` 1.5.1, `okhttp` 4.12.0 (environ 2 Mo sur l'APK).
+  En cas d'échec, l'erreur est journalisée : `adb logcat -s HassClockStream`.
+- **Aperçu radio** : la durée d'aperçu (5 s) démarre au début réel de la lecture, avec un
+  plafond de 20 s pour la préparation. Auparavant elle partait de la demande de
+  lecture et coupait l'aperçu dès son démarrage sur les appareils lents.
 - Paramètres / Coucher : la ligne « Accès Ne pas déranger » est masquée sous API 23
   (elle ne peut pas être accordée).
 
@@ -75,10 +86,6 @@ Autres ajouts :
   analogiques n'ont pas d'aiguille des secondes et le double cadran affiche l'heure
   locale, comme sur Android 8–11 dans la version d'origine. Les widgets sur l'écran
   de verrouillage n'existent plus depuis Android 5.
-- **Radio / flux HTTPS lus par `MediaPlayer`** : le lecteur multimédia utilise la pile
-  TLS du système et ne bénéficie pas des racines Let's Encrypt embarquées. Un flux
-  servi uniquement en HTTPS Let's Encrypt peut échouer et basculer sur la sonnerie
-  de secours (non observé à ce jour).
 - **TLS 1.3** n'est pas disponible sous Android 5 (TLS 1.2 suffit pour Home Assistant).
 
 ## Validation
@@ -91,8 +98,9 @@ Autres ajouts :
    - alarme après redémarrage du téléphone ;
    - minuteur en arrière-plan, notification « +1 min » ;
    - connexion HA en HTTP local **et** en HTTPS Let's Encrypt / Nabu Casa ;
-   - radio : aperçu (5 s audibles) et vraie alarme écran éteint ; URL de flux invalide
-     (la sonnerie de secours doit prendre le relais) ;
+   - radio en alarme (écran éteint) et en aperçu (environ 5 s audibles) : un flux MP3 HTTP,
+     un flux HTTPS, un flux AAC ou HLS, et une URL invalide (la sonnerie de secours doit
+     prendre le relais) ;
    - bouton physique HA (WebSocket) en `ws://` et `wss://` ;
    - lumière de réveil et pré-alarme ;
    - ajout de chacun des 8 widgets.

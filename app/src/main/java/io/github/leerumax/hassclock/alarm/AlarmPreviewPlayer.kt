@@ -1,5 +1,6 @@
 package io.github.leerumax.hassclock.alarm
 
+import io.github.leerumax.hassclock.compat.LegacyStreamPlayer
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -37,6 +38,8 @@ object AlarmPreviewPlayer {
     private val io = Executors.newSingleThreadExecutor()
     private val sessionGen = AtomicLong(0L)
     private var mediaPlayer: MediaPlayer? = null
+    /** API < 24 only: ExoPlayer-based stream player (see compat/LegacyStreamPlayer). */
+    private var streamPlayer: LegacyStreamPlayer? = null
     private var activeHaSpeaker: String = ""
     private var activeSpotifyDev: String = ""
     private var autoStopRunnable: Runnable? = null
@@ -316,6 +319,8 @@ object AlarmPreviewPlayer {
             mediaPlayer?.release()
         }
         mediaPlayer = null
+        streamPlayer?.release()
+        streamPlayer = null
 
         val appCtx = context.applicationContext
         val store = ClockStore.get(appCtx)
@@ -335,6 +340,28 @@ object AlarmPreviewPlayer {
 
     private fun playUrlOnPhone(context: Context, url: String, alarm: Alarm, onStarted: () -> Unit = {}) {
         setAlarmStreamVolume(context, alarm.volumePercent)
+        if (LegacyStreamPlayer.isNeeded) {
+            streamPlayer?.release()
+            val gen = sessionGen.get()
+            streamPlayer = runCatching {
+                LegacyStreamPlayer(
+                    context = context,
+                    url = url,
+                    usage = androidx.media3.common.C.USAGE_ALARM,
+                    startVolume = 1.0f,
+                    onStarted = onStarted,
+                    onFailed = {
+                        if (sessionGen.get() == gen) {
+                            streamPlayer?.release()
+                            streamPlayer = null
+                            playLocalPhoneTone(context, alarm)
+                        }
+                    },
+                )
+            }.getOrNull()
+            if (streamPlayer == null) playLocalPhoneTone(context, alarm)
+            return
+        }
         val ok = runCatching {
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(

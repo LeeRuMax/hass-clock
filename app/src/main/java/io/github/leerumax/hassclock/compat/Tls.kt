@@ -45,8 +45,17 @@ object Tls {
         }.onFailure { Log.w(TAG, "TLS backport init failed, using platform defaults", it) }
     }
 
+    @Volatile
+    private var trustManager: javax.net.ssl.X509TrustManager? = null
+
     fun socketFactory(): SSLSocketFactory =
         factory ?: (SSLSocketFactory.getDefault() as SSLSocketFactory)
+
+    /** Backport trust manager (system CAs + ISRG roots), or null when the platform default is used. */
+    fun backportTrustManager(): javax.net.ssl.X509TrustManager? = trustManager
+
+    /** Backport socket factory, or null when the platform default is used. */
+    fun backportSocketFactory(): SSLSocketFactory? = factory
 
     /**
      * Opens a TLS socket the safe way on every API level:
@@ -102,6 +111,7 @@ object Tls {
         }
 
         val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(ks) }
+        trustManager = tmf.trustManagers.filterIsInstance<javax.net.ssl.X509TrustManager>().firstOrNull()
         val ctx = SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, null) }
         return Tls12SocketFactory(ctx.socketFactory)
     }

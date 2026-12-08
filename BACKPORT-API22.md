@@ -51,6 +51,15 @@ Autres ajouts :
   - les WebSockets (`HaButtonListener`, `HaRegistrySync`) envoient désormais le SNI et
     vérifient le nom d'hôte (l'ancienne méthode `createSocket()` + `connect()` ne le
     faisait pas).
+- **Démarrage lent des flux radio** : sous Android 5–6, `MediaPlayer` remplit une plus
+  grande mémoire tampon avant d'être prêt (environ 5 à 10 s). Les minuteries partaient de la
+  demande de préparation et coupaient la lecture dès son démarrage (constaté sur
+  l'aperçu en API 22 : `start` immédiatement suivi de `stop`/`reset`). Corrections :
+  - aperçu : la durée d'aperçu démarre au début réel de la lecture, avec un plafond
+    de 20 s pour la préparation ;
+  - alarme : sous API 24, un flux encore en préparation au bout de 8 s obtient
+    12 s de plus avant la sonnerie de secours. Une erreur du lecteur déclenche
+    toujours la sonnerie de secours immédiatement.
 - Paramètres / Coucher : la ligne « Accès Ne pas déranger » est masquée sous API 23
   (elle ne peut pas être accordée).
 
@@ -69,7 +78,7 @@ Autres ajouts :
 - **Radio / flux HTTPS lus par `MediaPlayer`** : le lecteur multimédia utilise la pile
   TLS du système et ne bénéficie pas des racines Let's Encrypt embarquées. Un flux
   servi uniquement en HTTPS Let's Encrypt peut échouer et basculer sur la sonnerie
-  de secours.
+  de secours (non observé à ce jour).
 - **TLS 1.3** n'est pas disponible sous Android 5 (TLS 1.2 suffit pour Home Assistant).
 
 ## Validation
@@ -82,6 +91,8 @@ Autres ajouts :
    - alarme après redémarrage du téléphone ;
    - minuteur en arrière-plan, notification « +1 min » ;
    - connexion HA en HTTP local **et** en HTTPS Let's Encrypt / Nabu Casa ;
+   - radio : aperçu (5 s audibles) et vraie alarme écran éteint ; URL de flux invalide
+     (la sonnerie de secours doit prendre le relais) ;
    - bouton physique HA (WebSocket) en `ws://` et `wss://` ;
    - lumière de réveil et pré-alarme ;
    - ajout de chacun des 8 widgets.

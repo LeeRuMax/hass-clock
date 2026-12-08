@@ -31,6 +31,9 @@ import java.util.concurrent.atomic.AtomicLong
 object AlarmPreviewPlayer {
 
     private val handler = Handler(Looper.getMainLooper())
+
+    /** Max time a stream may spend buffering before the preview gives up (API 22 backport). */
+    private const val PREPARE_TIMEOUT_MS = 20_000L
     private val io = Executors.newSingleThreadExecutor()
     private val sessionGen = AtomicLong(0L)
     private var mediaPlayer: MediaPlayer? = null
@@ -227,7 +230,11 @@ object AlarmPreviewPlayer {
                                 val streamUrl = PhoneAudioResolver.resolveDirectStreamUrl(alarm.spotifyUri, alarm.spotifyTitle, alarm.spotifyMediaType)
                                 if (streamUrl != null) {
                                     emitStatus(alarm.spotifyTitle.ifBlank { lctx.getString(R.string.picker_radio) })
-                                    if (armStopAfterStart(1_000L)) handler.post { playUrlOnPhone(appCtx, streamUrl, alarm) }
+                                    // Stream preview: generous cap while the stream buffers (Android 5.x buffers
+                                    // ~5-10 s before starting), then the real preview duration once audio starts.
+                                    if (armStopAfterStart(PREPARE_TIMEOUT_MS)) handler.post {
+                                        playUrlOnPhone(appCtx, streamUrl, alarm) { armStopAfterStart(0L) }
+                                    }
                                     return@execute
                                 }
                                 if (spCfg.isConnected && alarm.spotifyTitle.isNotBlank()) {
@@ -326,7 +333,7 @@ object AlarmPreviewPlayer {
         }
     }
 
-    private fun playUrlOnPhone(context: Context, url: String, alarm: Alarm) {
+    private fun playUrlOnPhone(context: Context, url: String, alarm: Alarm, onStarted: () -> Unit = {}) {
         setAlarmStreamVolume(context, alarm.volumePercent)
         val ok = runCatching {
             mediaPlayer = MediaPlayer().apply {
@@ -337,7 +344,10 @@ object AlarmPreviewPlayer {
                         .build()
                 )
                 setDataSource(url)
-                setOnPreparedListener { it.start() }
+                setOnPreparedListener {
+                    it.start()
+                    onStarted()
+                }
                 prepareAsync()
             }
             true

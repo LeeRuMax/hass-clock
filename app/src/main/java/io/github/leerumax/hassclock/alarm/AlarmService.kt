@@ -13,6 +13,7 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.media.ToneGenerator
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -35,6 +36,7 @@ import io.github.leerumax.hassclock.model.*
 import io.github.leerumax.hassclock.sleep.SleepModeController
 import io.github.leerumax.hassclock.spotify.SpotifyClient
 import io.github.leerumax.hassclock.util.LocaleHelper
+import io.github.leerumax.hassclock.util.NetworkWakeHelper
 import java.util.concurrent.Executors
 
 class AlarmService : Service() {
@@ -43,6 +45,7 @@ class AlarmService : Service() {
     private val io = Executors.newSingleThreadExecutor()
 
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private var player: MediaPlayer? = null
     private var toneGenerator: ToneGenerator? = null
     private var vibrator: Vibrator? = null
@@ -88,6 +91,8 @@ class AlarmService : Service() {
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HassClock:AlarmRing").apply {
             acquire(15 * 60 * 1000L)
         }
+        NetworkWakeHelper.releaseQuietly(wifiLock)
+        wifiLock = NetworkWakeHelper.acquireWifiLock(this, "HassClock:AlarmWifi")
 
         val store = ClockStore.get(this)
         if (alarm.repeatDays.isEmpty() && !alarm.isBedtimeWakeAlarm) {
@@ -834,11 +839,26 @@ class AlarmService : Service() {
             if (!autoSilenced && alarm.haActionsOnDismiss.isNotEmpty() && store.current.haConfig.isConfigured) {
                 val haCfg = store.current.haConfig
                 val settings = store.current.settings
+                val appCtx = applicationContext
+                val dismissActions = alarm.haActionsOnDismiss
                 io.execute {
-                    val allowed = !settings.homeOnlyExternalSpeakers ||
-                        HaClient.isUserAtHome(haCfg, settings.personEntityId, homeOnlyExternal = true)
-                    if (allowed) {
-                        HaClient.executeActions(haCfg, alarm.haActionsOnDismiss, allowExternal = !settings.homeOnlyExternalSpeakers)
+                    val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    val dCpuLock = runCatching {
+                        pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HassClock:DismissAction")?.apply {
+                            setReferenceCounted(false)
+                            acquire(15_000L)
+                        }
+                    }.getOrNull()
+                    val dWifiLock = NetworkWakeHelper.acquireWifiLock(appCtx, "HassClock:DismissWifi")
+                    try {
+                        val allowed = !settings.homeOnlyExternalSpeakers ||
+                            HaClient.isUserAtHome(haCfg, settings.personEntityId, homeOnlyExternal = true)
+                        if (allowed) {
+                            HaClient.executeActions(haCfg, dismissActions, allowExternal = !settings.homeOnlyExternalSpeakers)
+                        }
+                    } finally {
+                        NetworkWakeHelper.releaseQuietly(dWifiLock)
+                        NetworkWakeHelper.releaseQuietly(dCpuLock)
                     }
                 }
             }
@@ -908,6 +928,8 @@ class AlarmService : Service() {
 
     private fun cleanupAndStop() {
         currentAlarm = null
+        NetworkWakeHelper.releaseQuietly(wifiLock)
+        wifiLock = null
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -916,6 +938,8 @@ class AlarmService : Service() {
 
     override fun onDestroy() {
         stopPlaybackOnly()
+        NetworkWakeHelper.releaseQuietly(wifiLock)
+        wifiLock = null
         wakeLock?.let { if (it.isHeld) it.release() }
         super.onDestroy()
     }

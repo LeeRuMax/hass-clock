@@ -15,6 +15,7 @@ import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.sleep.SleepModeController
 import io.github.leerumax.hassclock.util.LocaleHelper
+import io.github.leerumax.hassclock.util.NetworkWakeHelper
 import io.github.leerumax.hassclock.widget.ClockWidgets
 import java.util.concurrent.Executors
 
@@ -68,6 +69,23 @@ class AlarmReceiver : BroadcastReceiver() {
                         HassClockBridge.pushEventBlocking(appCtx, "sync")
                     } finally {
                         pending.finish()
+                    }
+                }
+            }
+
+            AlarmScheduler.ACTION_NET_WARMUP,
+            AlarmScheduler.ACTION_WAKEUP_NET_WARMUP -> {
+                val store = ClockStore.get(appCtx)
+                val haCfg = store.current.haConfig
+                val alarm = if (alarmId.isNotEmpty()) store.findAlarm(alarmId) else null
+                if ((alarm == null || alarm.enabled) && haCfg.isConfigured) {
+                    val pending = goAsync()
+                    io.execute {
+                        try {
+                            NetworkWakeHelper.warmUpForHa(appCtx, haCfg)
+                        } finally {
+                            pending.finish()
+                        }
                     }
                 }
             }

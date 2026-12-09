@@ -2,6 +2,12 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.8.1] - 2026-12-09
+### Fixed
+- **Doze-resilient pre-alarm Wi-Fi & Home Assistant warmup (`NetworkWakeHelper.kt`, `AlarmScheduler.kt`, `AlarmReceiver.kt`, `HaClient.kt`, `WakeUpLightService.kt`, `AlarmService.kt`):**
+  - Silently schedules a 60-second pre-warmup (`ACTION_WAKEUP_NET_WARMUP` & `ACTION_NET_WARMUP`) before HA wake-up lights and HA alarms to wake CPU + Wi-Fi (`WifiLock` + `PARTIAL_WAKE_LOCK`) and verify local Home Assistant reachability *before* the alarm fires — prevents phones sleeping off-charger in Android Doze / Samsung Sleep Mode from falsely triggering away-mode fallback.
+  - Upgraded `HaClient.isLocalReachable()` with a 3-attempt Doze-wake retry loop (instead of failing on a single 2s cold probe) and added dedicated `WifiLock` / `WakeLock` guards across `WakeUpLightService`, `AlarmService`, and async *Actions on dismiss*.
+
 ## [0.8.0] - 2026-12-08
 ### Added
 - **Full Bidirectional Bedtime Routine Sync (`protocol: 2`):**

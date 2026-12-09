@@ -39,6 +39,8 @@ object AlarmScheduler {
     const val ACTION_SNOOZE_ALARM = "io.github.leerumax.hassclock.ACTION_SNOOZE_ALARM"
     const val ACTION_CANCEL_WAKEUP = "io.github.leerumax.hassclock.ACTION_CANCEL_WAKEUP"
     const val ACTION_COMPANION_SYNC = "io.github.leerumax.hassclock.ACTION_COMPANION_SYNC"
+    const val ACTION_NET_WARMUP = "io.github.leerumax.hassclock.ACTION_NET_WARMUP"
+    const val ACTION_WAKEUP_NET_WARMUP = "io.github.leerumax.hassclock.ACTION_WAKEUP_NET_WARMUP"
     const val EXTRA_ALARM_ID = "alarm_id"
     const val EXTRA_SNOOZE_COUNT = "snooze_count"
     const val PRE_ALARM_CHANNEL_ID = "hassclock_pre_alarm"
@@ -178,7 +180,8 @@ object AlarmScheduler {
             store.upsertAlarm(a.copy(skipUntilEpochMs = 0L))
         }
 
-        // Cancel & reschedule all alarms, wake-up lights, and pre-alarm notifications
+        // Cancel & reschedule all alarms, wake-up lights, pre-alarm notifications, and 60s HA Wi-Fi warmups
+        val haConfigured = store.current.haConfig.isConfigured && store.current.haConfig.localUrls().isNotEmpty()
         for (alarm in store.current.alarms) {
             cancelAlarm(appCtx, am, alarm.id)
             if (alarm.enabled) {
@@ -188,6 +191,19 @@ object AlarmScheduler {
                 val wakeMs = if (hasWakeLight) triggerMs - alarm.wakeUpDurationMinutes * 60_000L else triggerMs
                 if (hasWakeLight && wakeMs > nowMs + 5_000L) {
                     schedulePreAlarm(appCtx, am, ACTION_WAKEUP_LIGHT, alarm.id, wakeMs)
+                    if (haConfigured && wakeMs - 60_000L > nowMs + 5_000L) {
+                        schedulePreAlarm(appCtx, am, ACTION_WAKEUP_NET_WARMUP, alarm.id, wakeMs - 60_000L)
+                    }
+                }
+                val needsHaAtRing = haConfigured && (
+                    alarm.speakerType != io.github.leerumax.hassclock.model.SpeakerType.PHONE ||
+                        alarm.haActionsOnRing.isNotEmpty() ||
+                        alarm.haActionsOnDismiss.isNotEmpty() ||
+                        alarm.skipConditionEntityId.isNotBlank() ||
+                        settings.buttonConfig.enabled
+                    )
+                if (needsHaAtRing && triggerMs - 60_000L > nowMs + 5_000L) {
+                    schedulePreAlarm(appCtx, am, ACTION_NET_WARMUP, alarm.id, triggerMs - 60_000L)
                 }
                 val preMin = if (alarm.preAlarmMinutes >= 0) alarm.preAlarmMinutes else settings.preAlarmMinutes
                 if (preMin > 0) {
@@ -331,6 +347,8 @@ object AlarmScheduler {
             "alarm:" to ACTION_ALARM_TRIGGER,
             "$ACTION_WAKEUP_LIGHT:" to ACTION_WAKEUP_LIGHT,
             "$ACTION_PRE_ALARM:" to ACTION_PRE_ALARM,
+            "$ACTION_NET_WARMUP:" to ACTION_NET_WARMUP,
+            "$ACTION_WAKEUP_NET_WARMUP:" to ACTION_WAKEUP_NET_WARMUP,
         )) {
             val pi = PendingIntent.getBroadcast(
                 context,

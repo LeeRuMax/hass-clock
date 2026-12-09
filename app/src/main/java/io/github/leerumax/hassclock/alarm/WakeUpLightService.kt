@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -18,6 +19,7 @@ import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.model.ClockMath
 import io.github.leerumax.hassclock.model.HaLight
 import io.github.leerumax.hassclock.util.LocaleHelper
+import io.github.leerumax.hassclock.util.NetworkWakeHelper
 import java.util.concurrent.Executors
 
 /**
@@ -29,6 +31,7 @@ class WakeUpLightService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private var cancelled = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -61,6 +64,8 @@ class WakeUpLightService : Service() {
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HassClock:WakeUpLight").apply {
             acquire((alarm.wakeUpDurationMinutes + 2) * 60_000L)
         }
+        NetworkWakeHelper.releaseQuietly(wifiLock)
+        wifiLock = NetworkWakeHelper.acquireWifiLock(this, "HassClock:WakeUpLightWifi")
 
         val totalSeconds = (alarm.wakeUpDurationMinutes * 60).coerceAtLeast(60)
         val stepIntervalSec = 30
@@ -138,6 +143,8 @@ class WakeUpLightService : Service() {
     override fun onDestroy() {
         cancelled = true
         handler.removeCallbacksAndMessages(null)
+        NetworkWakeHelper.releaseQuietly(wifiLock)
+        wifiLock = null
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()

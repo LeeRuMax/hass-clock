@@ -759,4 +759,27 @@ class HassClockTests {
         assertTrue(tpl.contains("AREA|bedroom|Bedroom|light.bed_lamp"))
         assertFalse(tpl.contains("light.bed_led"))
     }
+
+    @Test
+    fun localReachableRetryRecoversAfterDozeMisses() {
+        var calls = 0
+        var sleeps = 0
+        val ok = HaClient.retryUntilTrue(attempts = 3, retryDelayMs = 1200L, sleepFn = { sleeps++ }) {
+            calls++
+            calls == 3
+        }
+        assertTrue(ok)
+        assertEquals(3, calls)
+        assertEquals(2, sleeps)
+
+        var failCalls = 0
+        var failSleeps = 0
+        val failed = HaClient.retryUntilTrue(attempts = 3, retryDelayMs = 1200L, sleepFn = { failSleeps++ }) {
+            failCalls++
+            false
+        }
+        assertFalse(failed)
+        assertEquals(3, failCalls)
+        assertEquals(2, failSleeps)
+    }
 }

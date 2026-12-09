@@ -148,12 +148,32 @@ object HaClient {
         return trimmed.take(120).ifBlank { fallback }
     }
 
-    fun isLocalReachable(config: HaConfig): Boolean {
+    fun isLocalReachable(
+        config: HaConfig,
+        attempts: Int = 3,
+        retryDelayMs: Long = 1200L,
+    ): Boolean {
         val locals = config.localUrls()
         if (locals.isEmpty() || config.token.isBlank()) return false
-        for (base in locals) {
-            val r = request("GET", "$base/api/", config.token, readTimeoutMs = 2000)
-            if (r.code in 200..299) return true
+        return retryUntilTrue(attempts = attempts, retryDelayMs = retryDelayMs) {
+            locals.any { base ->
+                request("GET", "$base/api/", config.token, readTimeoutMs = 2500).code in 200..299
+            }
+        }
+    }
+
+    internal fun retryUntilTrue(
+        attempts: Int,
+        retryDelayMs: Long,
+        sleepFn: (Long) -> Unit = { ms -> runCatching { Thread.sleep(ms) } },
+        probe: () -> Boolean,
+    ): Boolean {
+        val maxAttempts = attempts.coerceAtLeast(1)
+        for (i in 1..maxAttempts) {
+            if (probe()) return true
+            if (i < maxAttempts && retryDelayMs > 0L) {
+                sleepFn(retryDelayMs)
+            }
         }
         return false
     }

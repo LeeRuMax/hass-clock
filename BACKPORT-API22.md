@@ -44,9 +44,13 @@ Autres ajouts :
   `startForegroundService`, le CPU pouvait se rendormir entre le `BroadcastReceiver`
   et le service.
 - **TLS** (`compat/Tls.kt`, installé par la nouvelle classe `HassClockApplication`) :
-  - les racines Let's Encrypt **ISRG Root X1/X2** sont embarquées (`res/raw/`) et
-    ajoutées au magasin système sous API 25. Sans elles, toute URL HTTPS signée par
-    Let's Encrypt (Nabu Casa, DuckDNS, la plupart des reverse proxies) échoue sous Android 5 ;
+  - les racines Let's Encrypt **ISRG Root X1/X2** sont embarquées (`res/raw/`). Au
+    démarrage, l'application regarde le magasin de certificats du système et n'active le
+    module que s'il manque l'une des deux : X1 est absente avant Android 7.1.1, X2 avant
+    Android 14. Sans X2, les chaînes ECDSA de Let's Encrypt (E5–E9 et, depuis 2026, la
+    hiérarchie « Generation Y » YE1–YE3 → Root YE → X2) échouent quand le serveur
+    n'envoie pas le cross-sign X2-par-X1. Constaté sous Android 7.1.1 (API 25) : échec
+    des requêtes RadioBrowser, donc « stream unavailable » et sonnerie par défaut ;
   - TLS 1.2 est forcé sur chaque socket ;
   - les WebSockets (`HaButtonListener`, `HaRegistrySync`) envoient désormais le SNI et
     vérifient le nom d'hôte (l'ancienne méthode `createSocket()` + `connect()` ne le
@@ -68,6 +72,8 @@ Autres ajouts :
   Dépendances ajoutées : `media3-exoplayer`, `media3-exoplayer-hls`,
   `media3-datasource-okhttp` 1.5.1, `okhttp` 4.12.0 (environ 2 Mo sur l'APK).
   En cas d'échec, l'erreur est journalisée : `adb logcat -s HassClockStream`.
+- **Diagnostic** : les échecs de recherche d'URL RadioBrowser étaient ignorés sans
+  trace ; ils sont maintenant journalisés (`adb logcat -s HassClockStream`).
 - **Aperçu radio** : la durée d'aperçu (5 s) démarre au début réel de la lecture, avec un
   plafond de 20 s pour la préparation. Auparavant elle partait de la demande de
   lecture et coupait l'aperçu dès son démarrage sur les appareils lents.
@@ -86,6 +92,12 @@ Autres ajouts :
   analogiques n'ont pas d'aiguille des secondes et le double cadran affiche l'heure
   locale, comme sur Android 8–11 dans la version d'origine. Les widgets sur l'écran
   de verrouillage n'existent plus depuis Android 5.
+- **Titres Music Assistant sur le haut-parleur du téléphone** : comme dans la version
+  d'origine (toutes versions d'Android), le téléphone ne sait lire que les radios
+  (via RadioBrowser) ou les URL http(s) directes. Un titre, album ou playlist Music
+  Assistant n'est lisible sur le téléphone que via Spotify connecté. Sinon :
+  « stream unavailable » et sonnerie par défaut. Sur un haut-parleur Home Assistant, c'est
+  HA/Music Assistant qui lit le titre.
 - **TLS 1.3** n'est pas disponible sous Android 5 (TLS 1.2 suffit pour Home Assistant).
 
 ## Validation

@@ -75,7 +75,9 @@ object PhoneAudioResolver {
                 if (raw.startsWith("https://") || raw.startsWith("http://")) return raw
             }
             null
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // Was silently swallowed: log it, otherwise "stream unavailable" cannot be diagnosed.
+            runCatching { android.util.Log.w("HassClockStream", "RadioBrowser lookup failed: $urlStr", e) }
             null
         } finally {
             conn?.disconnect()

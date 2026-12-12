@@ -1,7 +1,6 @@
 package io.github.leerumax.hassclock.compat
 
 import android.content.Context
-import android.os.Build
 import android.util.Log
 import io.github.leerumax.hassclock.R
 import java.net.InetSocketAddress
@@ -16,16 +15,18 @@ import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManagerFactory
 
 /**
- * TLS backport for Android 5.x – 7.0.
+ * TLS backport: adds the Let's Encrypt roots the system trust store is missing.
  *
- * - Android < 7.1.1 (API 25) does not ship the Let's Encrypt roots (ISRG Root X1/X2).
- *   Since the DST Root CA X3 cross-sign was retired, every Let's Encrypt certificate
- *   (Nabu Casa remote URL, DuckDNS + LE, most reverse proxies…) fails on those devices.
- *   We therefore trust the system store PLUS the two bundled ISRG roots.
- * - TLS 1.2 is explicitly enabled on every socket (it is supported but not always
- *   enabled by default on some Lollipop OEM builds).
+ * - Android < 7.1.1 does not ship ISRG Root X1. Since the DST Root CA X3 cross-sign
+ *   was retired, every Let's Encrypt certificate fails on those devices.
+ * - Android <= 13 does not ship ISRG Root X2 (ECDSA). Let's Encrypt ECDSA chains
+ *   (E5–E9, and the 2026 "Generation Y" YE1–YE3 → Root YE → X2) fail on those devices
+ *   whenever the server does not also send the X2-by-X1 cross-sign.
+ *   Observed on Android 7.1.1 (API 25): RadioBrowser lookups failed -> "stream unavailable".
  *
- * On API 25+ nothing changes: the platform default factory is used.
+ * At startup we look at the actual system store: if both roots are present, nothing
+ * changes (platform default factory). Otherwise we trust the system store PLUS the
+ * bundled roots, with TLS 1.2 explicitly enabled on every socket.
  */
 object Tls {
     private const val TAG = "HassClockTls"
@@ -33,13 +34,10 @@ object Tls {
     @Volatile
     private var factory: SSLSocketFactory? = null
 
-    private val needsBackport: Boolean get() = Build.VERSION.SDK_INT < 25
-
-    /** Call once from Application.onCreate(). Makes every HttpsURLConnection use the backport. */
+    /** Call once from Application.onCreate(). Makes every HttpsURLConnection use the backport if needed. */
     fun install(context: Context) {
-        if (!needsBackport) return
         runCatching {
-            val f = buildFactory(context.applicationContext)
+            val f = buildFactoryIfNeeded(context.applicationContext) ?: return
             factory = f
             HttpsURLConnection.setDefaultSSLSocketFactory(f)
         }.onFailure { Log.w(TAG, "TLS backport init failed, using platform defaults", it) }
@@ -90,25 +88,33 @@ object Tls {
         }
     }
 
-    private fun buildFactory(context: Context): SSLSocketFactory {
+    /** Returns null when the system store already contains every bundled root. */
+    private fun buildFactoryIfNeeded(context: Context): SSLSocketFactory? {
         val cf = CertificateFactory.getInstance("X.509")
-        val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null) }
 
-        // 1. All system (and user-installed) CAs.
-        val system = KeyStore.getInstance("AndroidCAStore").apply { load(null, null) }
-        var i = 0
-        for (alias in system.aliases()) {
-            val cert = system.getCertificate(alias) ?: continue
-            ks.setCertificateEntry("sys_${i++}", cert)
-        }
-        // 2. Bundled Let's Encrypt roots.
+        // Bundled Let's Encrypt roots.
+        val bundled = mutableListOf<Pair<String, X509Certificate>>()
         for ((name, res) in listOf("isrg_x1" to R.raw.isrg_root_x1, "isrg_x2" to R.raw.isrg_root_x2)) {
             runCatching {
                 context.resources.openRawResource(res).use { input ->
-                    ks.setCertificateEntry(name, cf.generateCertificate(input) as X509Certificate)
+                    bundled += name to (cf.generateCertificate(input) as X509Certificate)
                 }
             }.onFailure { Log.w(TAG, "Could not load $name", it) }
         }
+
+        // All system (and user-installed) CAs.
+        val system = KeyStore.getInstance("AndroidCAStore").apply { load(null, null) }
+        val systemCerts = system.aliases().toList().mapNotNull { system.getCertificate(it) as? X509Certificate }
+
+        val missing = bundled.filter { (_, root) ->
+            systemCerts.none { it.subjectX500Principal == root.subjectX500Principal && it.publicKey == root.publicKey }
+        }
+        if (missing.isEmpty()) return null
+        Log.i(TAG, "System trust store lacks ${missing.joinToString { it.first }}: enabling TLS backport")
+
+        val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null) }
+        systemCerts.forEachIndexed { i, cert -> ks.setCertificateEntry("sys_$i", cert) }
+        bundled.forEach { (name, cert) -> ks.setCertificateEntry(name, cert) }
 
         val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(ks) }
         trustManager = tmf.trustManagers.filterIsInstance<javax.net.ssl.X509TrustManager>().firstOrNull()

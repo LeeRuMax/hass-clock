@@ -11,3 +11,7 @@ play-store/
 .idea/
 *.iml
 .DS_Store
+
+# Release signing (see RELEASING.md)
+keystore.b64
+keystore-password

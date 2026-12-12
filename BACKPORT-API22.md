@@ -1,6 +1,7 @@
 # Backport Android 5.1 (API 22)
 
-Ce document décrit les changements apportés à HassClock 0.5.5 (minSdk 26 à l'origine)
+Ce document décrit les changements apportés à HassClock 0.8.1 (minSdk 26 à l'origine ; backport
+initialement fait sur la 0.5.5, puis rebasé)
 pour le faire tourner sous Android 5.1 Lollipop MR1 (API 22).
 
 > ⚠️ Ce portage a été vérifié par analyse statique : compilation Kotlin des sources
@@ -13,7 +14,7 @@ pour le faire tourner sous Android 5.1 Lollipop MR1 (API 22).
 | Élément | Avant | Après |
 |---|---|---|
 | `minSdk` | 26 | **22** |
-| `versionName` | 0.5.5 | 0.5.5-api22 |
+| `versionName` | 0.8.1 | 0.8.1-api22 |
 | `java.time` | natif (API 26+) | **core library desugaring** (`desugar_jdk_libs` 2.1.4) |
 | Icône | adaptive-icon uniquement (`mipmap-anydpi-v26`) | + PNG `mipmap-{m,h,xh,xxh,xxxh}dpi/ic_launcher.png` |
 
@@ -77,6 +78,12 @@ Autres ajouts :
 - **Aperçu radio** : la durée d'aperçu (5 s) démarre au début réel de la lecture, avec un
   plafond de 20 s pour la préparation. Auparavant elle partait de la demande de
   lecture et coupait l'aperçu dès son démarrage sur les appareils lents.
+- **Langue de l'application** (`util/LocaleHelper.kt`, ajouté en 0.6.0) :
+  `Configuration.getLocales()` / `setLocales()` (API 24) ne sont appelés qu'à partir de
+  l'API 24. En dessous, on utilise `Configuration.locale` / `setLocale()`. Sans ce garde-fou,
+  l'application plantait (`NoSuchMethodError`) dès le formatage d'une date ou le choix d'une
+  langue. Sous l'API 33, le choix de langue passe par les préférences internes et
+  la recréation de l'activité, comme sur Android 8–12 dans la version d'origine.
 - Paramètres / Coucher : la ligne « Accès Ne pas déranger » est masquée sous API 23
   (elle ne peut pas être accordée).
 
@@ -115,5 +122,8 @@ Autres ajouts :
      prendre le relais) ;
    - bouton physique HA (WebSocket) en `ws://` et `wss://` ;
    - lumière de réveil et pré-alarme ;
-   - ajout de chacun des 8 widgets.
+   - ajout de chacun des 8 widgets ;
+   - sélecteur de langue (Système, English, Nederlands, Deutsch, Français, Español) :
+     textes de l'application, notifications et widgets ;
+   - pré-alarme avec réveil Wi-Fi / HA (`NetworkWakeHelper`, ajouté en 0.8.1).
 3. Lancer `./gradlew lintDebug` et vérifier qu'aucune erreur `NewApi` n'apparaît.

@@ -1,5 +1,6 @@
 package io.github.leerumax.hassclock.alarm
 
+import io.github.leerumax.hassclock.compat.LegacyStreamPlayer
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -31,9 +32,14 @@ import java.util.concurrent.atomic.AtomicLong
 object AlarmPreviewPlayer {
 
     private val handler = Handler(Looper.getMainLooper())
+
+    /** Max time a stream may spend buffering before the preview gives up (API 22 backport). */
+    private const val PREPARE_TIMEOUT_MS = 20_000L
     private val io = Executors.newSingleThreadExecutor()
     private val sessionGen = AtomicLong(0L)
     private var mediaPlayer: MediaPlayer? = null
+    /** API < 24 only: ExoPlayer-based stream player (see compat/LegacyStreamPlayer). */
+    private var streamPlayer: LegacyStreamPlayer? = null
     private var activeHaSpeaker: String = ""
     private var activeSpotifyDev: String = ""
     private var autoStopRunnable: Runnable? = null
@@ -227,7 +233,11 @@ object AlarmPreviewPlayer {
                                 val streamUrl = PhoneAudioResolver.resolveDirectStreamUrl(alarm.spotifyUri, alarm.spotifyTitle, alarm.spotifyMediaType)
                                 if (streamUrl != null) {
                                     emitStatus(alarm.spotifyTitle.ifBlank { lctx.getString(R.string.picker_radio) })
-                                    if (armStopAfterStart(1_000L)) handler.post { playUrlOnPhone(appCtx, streamUrl, alarm) }
+                                    // Stream preview: generous cap while the stream buffers (Android 5.x buffers
+                                    // ~5-10 s before starting), then the real preview duration once audio starts.
+                                    if (armStopAfterStart(PREPARE_TIMEOUT_MS)) handler.post {
+                                        playUrlOnPhone(appCtx, streamUrl, alarm) { armStopAfterStart(0L) }
+                                    }
                                     return@execute
                                 }
                                 if (spCfg.isConnected && alarm.spotifyTitle.isNotBlank()) {
@@ -309,6 +319,8 @@ object AlarmPreviewPlayer {
             mediaPlayer?.release()
         }
         mediaPlayer = null
+        streamPlayer?.release()
+        streamPlayer = null
 
         val appCtx = context.applicationContext
         val store = ClockStore.get(appCtx)
@@ -326,8 +338,30 @@ object AlarmPreviewPlayer {
         }
     }
 
-    private fun playUrlOnPhone(context: Context, url: String, alarm: Alarm) {
+    private fun playUrlOnPhone(context: Context, url: String, alarm: Alarm, onStarted: () -> Unit = {}) {
         setAlarmStreamVolume(context, alarm.volumePercent)
+        if (LegacyStreamPlayer.isNeeded) {
+            streamPlayer?.release()
+            val gen = sessionGen.get()
+            streamPlayer = runCatching {
+                LegacyStreamPlayer(
+                    context = context,
+                    url = url,
+                    usage = androidx.media3.common.C.USAGE_ALARM,
+                    startVolume = 1.0f,
+                    onStarted = onStarted,
+                    onFailed = {
+                        if (sessionGen.get() == gen) {
+                            streamPlayer?.release()
+                            streamPlayer = null
+                            playLocalPhoneTone(context, alarm)
+                        }
+                    },
+                )
+            }.getOrNull()
+            if (streamPlayer == null) playLocalPhoneTone(context, alarm)
+            return
+        }
         val ok = runCatching {
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(
@@ -337,7 +371,10 @@ object AlarmPreviewPlayer {
                         .build()
                 )
                 setDataSource(url)
-                setOnPreparedListener { it.start() }
+                setOnPreparedListener {
+                    it.start()
+                    onStarted()
+                }
                 prepareAsync()
             }
             true

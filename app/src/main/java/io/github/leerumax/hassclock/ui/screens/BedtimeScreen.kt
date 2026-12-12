@@ -196,7 +196,8 @@ fun BedtimeScreen(
         // Phone Sleep Mode effects
         HaSectionHeader(icon = HaIcons.Phone, title = stringResource(R.string.bedtime_phone_sleep))
         HaCard {
-            if (!hasDndPerm) {
+            // API 22: no app-level DND access exists, so there is nothing to grant.
+            if (!hasDndPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 HaListTile(
                     icon = HaIcons.Shield,
                     iconTint = SunriseAmber,

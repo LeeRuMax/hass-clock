@@ -1,5 +1,7 @@
 package io.github.leerumax.hassclock.alarm
 
+import io.github.leerumax.hassclock.compat.LegacyStreamPlayer
+import io.github.leerumax.hassclock.compat.Compat
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,7 +21,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.MediaStore
@@ -47,6 +48,8 @@ class AlarmService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var player: MediaPlayer? = null
+    /** API < 24 only: ExoPlayer-based stream player (see compat/LegacyStreamPlayer). */
+    private var streamPlayer: LegacyStreamPlayer? = null
     private var toneGenerator: ToneGenerator? = null
     private var vibrator: Vibrator? = null
     private var buttonListener: HaButtonListener? = null
@@ -442,6 +445,10 @@ class AlarmService : Service() {
             val targetVol = ((maxVol * alarm.volumePercent) / 100).coerceAtLeast(1)
             am.setStreamVolume(AudioManager.STREAM_ALARM, targetVol, 0)
         }
+        if (LegacyStreamPlayer.isNeeded) {
+            playStreamLegacy(streamUrl, alarm)
+            return
+        }
         val started = runCatching {
             val mp = MediaPlayer().apply {
                 setAudioAttributes(
@@ -497,6 +504,44 @@ class AlarmService : Service() {
                 triggerLocalFallback(alarm, "fallback")
             }
         }, 8_000L)
+    }
+
+    /** Android 5.x/6.x path of [playStreamUrlOnPhone]: ExoPlayer + OkHttp instead of MediaPlayer. */
+    private fun playStreamLegacy(streamUrl: String, alarm: Alarm) {
+        val startGain = if (alarm.fadeInSeconds > 0) 0.1f else 1.0f
+        val sp = runCatching {
+            LegacyStreamPlayer(
+                context = this,
+                url = streamUrl,
+                usage = androidx.media3.common.C.USAGE_ALARM,
+                startVolume = startGain,
+                onStarted = {
+                    if (currentAlarm?.id == alarm.id && alarm.fadeInSeconds > 0) {
+                        val steps = 20
+                        val stepMs = (alarm.fadeInSeconds * 1000L) / steps
+                        for (i in 1..steps) {
+                            handler.postDelayed({
+                                val gain = 0.1f + 0.9f * (i.toFloat() / steps)
+                                streamPlayer?.setVolume(gain)
+                            }, i * stepMs)
+                        }
+                    }
+                },
+                onFailed = {
+                    if (currentAlarm?.id == alarm.id) triggerLocalFallback(alarm, "stream fallback")
+                },
+            )
+        }.getOrNull()
+        if (sp == null) {
+            triggerLocalFallback(alarm, "fallback")
+            return
+        }
+        streamPlayer = sp
+        // Same safety net as the MediaPlayer path, a bit longer: live streams buffer slower on old devices.
+        handler.postDelayed({
+            if (currentAlarm?.id != alarm.id || streamPlayer !== sp) return@postDelayed
+            if (!sp.isPlaying) triggerLocalFallback(alarm, "fallback")
+        }, 15_000L)
     }
 
     private fun startOnSpotifyConnect(
@@ -692,7 +737,7 @@ class AlarmService : Service() {
 
         // 12-second safety watchdog: verify Spotify actually started playing audio, else trigger ringtone
         handler.postDelayed({
-            if (currentAlarm?.id != alarm.id || player != null) return@postDelayed
+            if (currentAlarm?.id != alarm.id || player != null || streamPlayer != null) return@postDelayed
             if (am.isMusicActive) return@postDelayed
             val spDev = playingSpotifyDeviceId
             if (spDev != null && store.current.spotifyConfig.isConnected) {
@@ -700,7 +745,7 @@ class AlarmService : Service() {
                     val active = SpotifyClient.isActivelyPlaying(store.current.spotifyConfig) { u ->
                         store.updateSpotifyConfig { u }
                     }
-                    if (!active && !am.isMusicActive && currentAlarm?.id == alarm.id && player == null) {
+                    if (!active && !am.isMusicActive && currentAlarm?.id == alarm.id && player == null && streamPlayer == null) {
                         triggerLocalFallback(alarm, "Spotify fallback")
                     }
                 }
@@ -718,7 +763,7 @@ class AlarmService : Service() {
      */
     private fun scheduleExternalPlaybackWatchdog(alarm: Alarm, isHaSpeaker: Boolean) {
         handler.postDelayed({
-            if (currentAlarm?.id != alarm.id || player != null) return@postDelayed
+            if (currentAlarm?.id != alarm.id || player != null || streamPlayer != null) return@postDelayed
             io.execute {
                 val store = ClockStore.get(this)
                 val actuallyPlaying = if (isHaSpeaker) {
@@ -901,6 +946,8 @@ class AlarmService : Service() {
             player?.release()
         }
         player = null
+        streamPlayer?.release()
+        streamPlayer = null
         runCatching {
             toneGenerator?.stopTone()
             toneGenerator?.release()
@@ -917,7 +964,7 @@ class AlarmService : Service() {
         }
         vibrator = v
         runCatching {
-            v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 500, 600, 900), 0))
+            Compat.vibrateWaveform(v, longArrayOf(0, 600, 500, 600, 900), 0)
         }
     }
 
@@ -932,7 +979,7 @@ class AlarmService : Service() {
         wifiLock = null
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        Compat.stopForegroundRemove(this)
         stopSelf()
     }
 
@@ -946,14 +993,14 @@ class AlarmService : Service() {
 
     private fun ensureChannel() {
         val lctx = LocaleHelper.localizedContext(this)
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val ch = NotificationChannel(CHANNEL_ID, lctx.getString(R.string.notif_channel_alarms), NotificationManager.IMPORTANCE_HIGH).apply {
-            setSound(null, null)
-            enableVibration(false)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            setBypassDnd(true)
+        Compat.createChannel(this) {
+            NotificationChannel(CHANNEL_ID, lctx.getString(R.string.notif_channel_alarms), NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setBypassDnd(true)
+            }
         }
-        nm.createNotificationChannel(ch)
     }
 
     private fun buildRingingNotification(alarm: Alarm): Notification {
@@ -986,19 +1033,20 @@ class AlarmService : Service() {
         val title = alarm.label.ifBlank { alarm.formattedTime() }
         val subtitle = "${alarm.formattedTime()} • $activeSpeakerInfo"
 
-        val b = Notification.Builder(this, CHANNEL_ID)
+        val b = Compat.notificationBuilder(this, CHANNEL_ID, NotificationManager.IMPORTANCE_HIGH)
             .setSmallIcon(R.drawable.ic_notif_alarm)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setCategory(Notification.CATEGORY_ALARM)
             .setOngoing(true)
             .setFullScreenIntent(fullPi, true)
             .setContentIntent(fullPi)
-            .addAction(Notification.Action.Builder(null, lctx.getString(R.string.common_stop), dismissPi).build())
+            .addAction(Compat.action(lctx.getString(R.string.common_stop), dismissPi))
 
         if (alarm.snoozeEnabled) {
             b.addAction(
-                Notification.Action.Builder(null, lctx.getString(R.string.notif_action_snooze_min, alarm.snoozeMinutes), snoozePi).build()
+                Compat.action(lctx.getString(R.string.notif_action_snooze_min, alarm.snoozeMinutes), snoozePi)
             )
         }
         return b.build()

@@ -1,5 +1,6 @@
 package io.github.leerumax.hassclock.alarm
 
+import io.github.leerumax.hassclock.compat.Compat
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -103,7 +104,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                     putExtra(AlarmScheduler.EXTRA_SNOOZE_COUNT, intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_COUNT, 0))
                 }
-                appCtx.startForegroundService(svc)
+                Compat.startWakefulService(appCtx, svc, "AlarmTrigger")
             }
 
             AlarmScheduler.ACTION_STOP_ALARM -> {
@@ -136,7 +137,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     this.action = WakeUpLightService.ACTION_START
                     putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
                 }
-                appCtx.startForegroundService(svc)
+                Compat.startWakefulService(appCtx, svc, "WakeUpTrigger")
             }
 
             AlarmScheduler.ACTION_CANCEL_WAKEUP -> {
@@ -166,7 +167,7 @@ class AlarmReceiver : BroadcastReceiver() {
     private fun showPreAlarmNotification(context: Context, alarm: Alarm) {
         val lctx = LocaleHelper.localizedContext(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(
+        Compat.createChannel(context) {
             NotificationChannel(
                 AlarmScheduler.PRE_ALARM_CHANNEL_ID,
                 lctx.getString(R.string.notif_channel_pre_alarm),
@@ -175,7 +176,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 setSound(null, null)
                 enableVibration(false)
             }
-        )
+        }
         val openPi = PendingIntent.getActivity(
             context,
             AlarmScheduler.preAlarmNotifId(alarm.id) + 1000,
@@ -195,13 +196,13 @@ class AlarmReceiver : BroadcastReceiver() {
         val text = alarm.label.ifBlank {
             alarm.speakerDisplayName(lctx.getString(R.string.common_phone))
         }
-        val notif = Notification.Builder(context, AlarmScheduler.PRE_ALARM_CHANNEL_ID)
+        val notif = Compat.notificationBuilder(context, AlarmScheduler.PRE_ALARM_CHANNEL_ID, NotificationManager.IMPORTANCE_LOW)
             .setSmallIcon(R.drawable.ic_notif_alarm)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(openPi)
             .setAutoCancel(true)
-            .addAction(Notification.Action.Builder(null, lctx.getString(R.string.notif_action_skip), skipPi).build())
+            .addAction(Compat.action(lctx.getString(R.string.notif_action_skip), skipPi))
             .build()
         runCatching { nm.notify(AlarmScheduler.preAlarmNotifId(alarm.id), notif) }
     }

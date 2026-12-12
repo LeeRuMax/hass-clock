@@ -19,7 +19,7 @@ data class AppLanguageOption(
  * Cross-version per-app language manager:
  * - Android 13+ (API 33+): delegates to platform [LocaleManager.setApplicationLocales] (synced with
  *   System Settings -> App Languages and triggers live activity & resource recreation).
- * - Android 8-12 (API 26-32): persists chosen tag in fast SharedPreferences + [AppSettings.appLanguage]
+ * - Android 5.1-12 (API 22-32, API 22-25 via the backport): persists chosen tag in fast SharedPreferences + [AppSettings.appLanguage]
  *   and wraps Activity / Service / Widget contexts via [Context.createConfigurationContext].
  */
 object LocaleHelper {
@@ -133,6 +133,11 @@ object LocaleHelper {
     fun activeLocale(context: Context): Locale {
         val tag = getSelectedLanguageTag(context)
         if (tag.isNotEmpty()) return Locale.forLanguageTag(tag)
+        // Configuration.getLocales() is API 24 (backport API 22): use the legacy single locale below that.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            @Suppress("DEPRECATION")
+            return context.resources.configuration.locale ?: Locale.getDefault()
+        }
         val locales = context.resources.configuration.locales
         return if (!locales.isEmpty) locales.get(0) else Locale.getDefault()
     }
@@ -141,7 +146,8 @@ object LocaleHelper {
         val locale = Locale.forLanguageTag(languageTag)
         val config = Configuration(base.resources.configuration)
         config.setLocale(locale)
-        config.setLocales(LocaleList(locale))
+        // Configuration.setLocales() is API 24 (backport API 22); setLocale() (API 17) is enough below.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) config.setLocales(LocaleList(locale))
         return base.createConfigurationContext(config)
     }
 }

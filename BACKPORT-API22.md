@@ -104,6 +104,10 @@ Ces changements ne sont pas liés à l'API 22 : ils s'appliquent à toutes les v
     l'heure de déclenchement ;
   - une carte lecteur affiche pochette, titre, artiste, album ou station, et la sortie
     audio. Sources :
+    - titre / artiste des radios, dans l'ordre : métadonnées ICY (MP3/AAC) ; commentaires
+      Vorbis transmis dans le flux pour l'Ogg (Vorbis, Opus, FLAC) et le FLAC natif,
+      qu'Icecast n'envoie pas en ICY (c'est ce que lit ffmpeg, donc Music Assistant) ; page
+      d'état Icecast `/status-json.xsl` du même serveur ;
     - radio sur le téléphone : nom et logo de la station (RadioBrowser ; logos SVG rendus
       avec AndroidSVG, affichés en entier plutôt que recadrés), puis le titre en
       cours lu dans les métadonnées ICY (Shoutcast/Icecast) toutes les 20 s, si la radio les

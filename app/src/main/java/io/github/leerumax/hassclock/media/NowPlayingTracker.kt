@@ -51,7 +51,11 @@ class NowPlayingTracker {
         schedule(gen, initialDelayMs = 1_500L, periodMs = 20_000L) {
             val icy = IcyMetadata.fetch(streamUrl) ?: return@schedule
             if (station == null && icy.stationName.isNotBlank()) stationName = icy.stationName
-            val (artist, title) = NowPlayingParsers.splitArtistTitle(icy.streamTitle)
+            val (artist, title) = if (icy.title.isNotBlank()) {
+                icy.artist to icy.title
+            } else {
+                NowPlayingParsers.splitArtistTitle(icy.streamTitle)
+            }
             val info = if (title.isBlank()) {
                 NowPlayingInfo(NowPlayingInfo.Kind.RADIO, title = stationName)
             } else {

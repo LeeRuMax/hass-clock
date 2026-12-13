@@ -4,6 +4,7 @@ import io.github.leerumax.hassclock.media.NowPlayingParsers
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NowPlayingParsersTest {
@@ -105,6 +106,64 @@ class NowPlayingParsersTest {
             "http://192.168.1.10:8095/imageproxy/abc?size=0",
             NowPlayingParsers.rehostUrl("http://172.30.32.1:8095/imageproxy/abc?size=0", "192.168.1.10"),
         )
+    }
+
+    // --- In-band Vorbis comments (Ogg / FLAC streams) and Icecast status ---
+
+    private fun le32(n: Int) = byteArrayOf(n.toByte(), (n shr 8).toByte(), (n shr 16).toByte(), (n shr 24).toByte())
+
+    private fun vorbisComments(vararg kv: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val vendor = "Lavf60".toByteArray()
+        out.write(le32(vendor.size)); out.write(vendor)
+        out.write(le32(kv.size))
+        for (c in kv) { val b = c.toByteArray(Charsets.UTF_8); out.write(le32(b.size)); out.write(b) }
+        return out.toByteArray()
+    }
+
+    /** Minimal Ogg page (header + lacing values) around [body]. */
+    private fun oggPage(body: ByteArray): ByteArray {
+        val lacing = mutableListOf<Byte>()
+        var left = body.size
+        while (left >= 255) { lacing += 255.toByte(); left -= 255 }
+        lacing += left.toByte()
+        val header = ByteArray(27)
+        "OggS".toByteArray().copyInto(header)
+        header[26] = lacing.size.toByte()
+        return header + lacing.toByteArray() + body
+    }
+
+    @Test
+    fun oggVorbisCommentsSplitAcrossPages() {
+        // Ogg FLAC comment packet: FLAC metadata block header (type 4) + Vorbis comment, split mid-tag.
+        val packet = byteArrayOf(0x84.toByte(), 0, 0, 0) + vorbisComments("TITLE=Alors on danse", "ARTIST=Stromaé")
+        val cut = packet.size - 10
+        val stream = oggPage("fLaC".toByteArray() + ByteArray(40)) +
+            oggPage(packet.copyOfRange(0, cut)) + oggPage(packet.copyOfRange(cut, packet.size)) + oggPage(ByteArray(300))
+        val tags = NowPlayingParsers.parseVorbisComments(stream)
+        assertEquals("Alors on danse", tags["TITLE"])
+        assertEquals("Stromaé", tags["ARTIST"])
+    }
+
+    @Test
+    fun nativeFlacCommentsLowercaseKeys() {
+        val stream = "fLaC".toByteArray() + ByteArray(38) +
+            byteArrayOf(0x04, 0, 0, 0) + vorbisComments("title=Get Lucky", "artist=Daft Punk") + ByteArray(500)
+        val tags = NowPlayingParsers.parseVorbisComments(stream)
+        assertEquals("Get Lucky", tags["TITLE"])
+        assertEquals("Daft Punk", tags["ARTIST"])
+        assertTrue(NowPlayingParsers.parseVorbisComments(ByteArray(2000)).isEmpty())
+    }
+
+    @Test
+    fun icecastStatusMatchesMount() {
+        val json = """{"icestats":{"source":[
+            {"listenurl":"http://radio.example:8000/other.mp3","title":"Nope - Nope"},
+            {"listenurl":"http://radio.example:8000/frequence3.flac","title":"Daft Punk - Get Lucky"}]}}"""
+        assertEquals("Daft Punk" to "Get Lucky", NowPlayingParsers.parseIcecastStatus(json, "/frequence3.flac"))
+        val single = """{"icestats":{"source":{"listenurl":"http://x/live","artist":"Stromae","title":"Papaoutai"}}}"""
+        assertEquals("Stromae" to "Papaoutai", NowPlayingParsers.parseIcecastStatus(single, "/live"))
+        assertNull(NowPlayingParsers.parseIcecastStatus(json, "/missing.ogg"))
     }
 
     @Test

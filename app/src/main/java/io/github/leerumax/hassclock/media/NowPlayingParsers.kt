@@ -150,6 +150,89 @@ object NowPlayingParsers {
         return m.groupValues[1].trim()
     }
 
+    /**
+     * Ogg streams (Vorbis, Opus, FLAC-in-Ogg): concatenates the bodies of the Ogg pages so that a
+     * comment packet split across two pages becomes contiguous. Non-Ogg data is returned as is.
+     */
+    fun oggPayload(b: ByteArray): ByteArray {
+        fun isOggS(p: Int) = p + 4 <= b.size && b[p] == 'O'.code.toByte() && b[p + 1] == 'g'.code.toByte() &&
+            b[p + 2] == 'g'.code.toByte() && b[p + 3] == 'S'.code.toByte()
+        if (!isOggS(0)) return b
+        val out = java.io.ByteArrayOutputStream()
+        var p = 0
+        while (p + 27 <= b.size && isOggS(p)) {
+            val segments = b[p + 26].toInt() and 0xFF
+            if (p + 27 + segments > b.size) break
+            var body = 0
+            for (i in 0 until segments) body += b[p + 27 + i].toInt() and 0xFF
+            val start = p + 27 + segments
+            val end = minOf(start + body, b.size)
+            out.write(b, start, end - start)
+            if (end < start + body) break
+            p = start + body
+        }
+        return out.toByteArray()
+    }
+
+    /**
+     * Reads Vorbis comments (TITLE=, ARTIST=…) from the start of an Ogg (Vorbis/Opus/FLAC) or native
+     * FLAC stream, as Icecast sends them in-band instead of ICY metadata. Each comment is stored as
+     * a 32-bit little-endian length followed by "KEY=value"; the last occurrence wins (chained Ogg
+     * streams repeat the headers when the song changes). Keys are returned upper-case.
+     */
+    fun parseVorbisComments(raw: ByteArray): Map<String, String> {
+        val b = oggPayload(raw)
+        val result = LinkedHashMap<String, String>()
+        for (key in listOf("TITLE", "ARTIST", "ALBUM", "ORGANIZATION")) {
+            val k = key.toByteArray(Charsets.US_ASCII)
+            var i = 4
+            while (i + k.size < b.size) {
+                var match = b[i + k.size] == '='.code.toByte()
+                var j = 0
+                while (match && j < k.size) {
+                    val c = b[i + j].toInt() and 0xFF
+                    match = (c == k[j].toInt() || c == k[j].toInt() + 32) // ASCII, case-insensitive
+                    j++
+                }
+                if (match) {
+                    val len = (b[i - 4].toInt() and 0xFF) or ((b[i - 3].toInt() and 0xFF) shl 8) or
+                        ((b[i - 2].toInt() and 0xFF) shl 16) or ((b[i - 1].toInt() and 0xFF) shl 24)
+                    if (len > k.size + 1 && len <= 4096 && i + len <= b.size) {
+                        val value = String(b, i + k.size + 1, len - k.size - 1, Charsets.UTF_8).trim()
+                        if (value.isNotEmpty()) result[key] = value
+                        i += len
+                        continue
+                    }
+                }
+                i++
+            }
+        }
+        return result
+    }
+
+    /**
+     * Icecast status page (GET /status-json.xsl): finds the mount whose listenurl ends with the
+     * stream path and returns (artist, title). "title" alone is often "Artist - Title".
+     */
+    fun parseIcecastStatus(json: String, streamPath: String): Pair<String, String>? {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val stats = root.optJSONObject("icestats") ?: return null
+        val sources = stats.optJSONArray("source")
+            ?: stats.optJSONObject("source")?.let { org.json.JSONArray().put(it) }
+            ?: return null
+        val path = streamPath.substringBefore('?').trimEnd('/')
+        for (i in 0 until sources.length()) {
+            val s = sources.optJSONObject(i) ?: continue
+            val listen = s.optString("listenurl", "").substringBefore('?').trimEnd('/')
+            if (path.isNotEmpty() && !listen.endsWith(path)) continue
+            val title = s.optString("title", "").trim()
+            val artist = s.optString("artist", "").trim()
+            if (title.isEmpty()) return null
+            return if (artist.isNotEmpty()) artist to title else splitArtistTitle(title)
+        }
+        return null
+    }
+
     /** "Artist - Title" → (artist, title). Without separator the whole string is the title. */
     fun splitArtistTitle(streamTitle: String): Pair<String, String> {
         val t = streamTitle.trim()

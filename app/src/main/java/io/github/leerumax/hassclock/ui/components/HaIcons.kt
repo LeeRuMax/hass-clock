@@ -3,6 +3,7 @@ package io.github.leerumax.hassclock.ui.components
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
@@ -332,6 +333,29 @@ object HaIcons {
                 moveTo(19f, 9f); horizontalLineToRelative(-4f); verticalLineTo(3f); horizontalLineTo(9f); verticalLineToRelative(6f); horizontalLineTo(5f); lineToRelative(7f, 7f); lineToRelative(7f, -7f); close()
                 moveTo(5f, 18f); verticalLineToRelative(2f); horizontalLineToRelative(14f); verticalLineToRelative(-2f); horizontalLineTo(5f); close()
             }
+        }
+    }
+
+    /** mdi:view-headline — switch to the compact (one line per alarm) list. */
+    val ViewCompact: ImageVector by lazy {
+        icon("ViewCompact") {
+            addPath(
+                pathData = addPathNodes("M4,5V7H21V5M4,11H21V9H4M4,19H21V17H4M4,15H21V13H4V15Z"),
+                fill = SolidColor(Color.Black),
+            )
+        }
+    }
+
+    /** Material view_agenda — switch back to the full alarm cards. */
+    val ViewCards: ImageVector by lazy {
+        icon("ViewCards") {
+            addPath(
+                pathData = addPathNodes(
+                    "M19,13H5c-1.1,0 -2,0.9 -2,2v4c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2v-4c0,-1.1 -0.9,-2 -2,-2z" +
+                        "M19,3H5C3.9,3 3,3.9 3,5v4c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2z"
+                ),
+                fill = SolidColor(Color.Black),
+            )
         }
     }
 }

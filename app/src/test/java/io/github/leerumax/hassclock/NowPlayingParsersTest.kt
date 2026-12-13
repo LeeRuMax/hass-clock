@@ -1,0 +1,86 @@
+package io.github.leerumax.hassclock
+
+import io.github.leerumax.hassclock.media.NowPlayingParsers
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class NowPlayingParsersTest {
+
+    @Test
+    fun icyStreamTitleIsExtracted() {
+        val meta = "StreamTitle='Daft Punk - Get Lucky';StreamUrl='';"
+        assertEquals("Daft Punk - Get Lucky", NowPlayingParsers.parseIcyStreamTitle(meta))
+    }
+
+    @Test
+    fun icyStreamTitleWithApostropheAndNoTrailingSemicolon() {
+        assertEquals("Guns N' Roses - Don't Cry", NowPlayingParsers.parseIcyStreamTitle("StreamTitle='Guns N' Roses - Don't Cry'"))
+        assertEquals("", NowPlayingParsers.parseIcyStreamTitle("StreamUrl='x';"))
+    }
+
+    @Test
+    fun artistTitleSplit() {
+        assertEquals("Daft Punk" to "Get Lucky", NowPlayingParsers.splitArtistTitle("Daft Punk - Get Lucky"))
+        assertEquals("Stromae" to "Papaoutai", NowPlayingParsers.splitArtistTitle("Stromae – Papaoutai"))
+        assertEquals("" to "Le journal de 7h", NowPlayingParsers.splitArtistTitle("Le journal de 7h"))
+        assertEquals("" to "- Intro", NowPlayingParsers.splitArtistTitle("- Intro"))
+    }
+
+    @Test
+    fun haMediaPlayerAttributes() {
+        val state = JSONObject(
+            """{"entity_id":"media_player.kitchen","state":"playing","attributes":{
+              "media_title":"Get Lucky","media_artist":"Daft Punk","media_album_name":"Random Access Memories",
+              "entity_picture":"/api/media_player_proxy/media_player.kitchen?token=abc&cache=1"}}"""
+        )
+        val t = NowPlayingParsers.parseHaMediaPlayer(state)
+        assertEquals("Get Lucky", t.title)
+        assertEquals("Daft Punk", t.artist)
+        assertEquals("Random Access Memories", t.album)
+        assertEquals(
+            "http://ha.local:8123/api/media_player_proxy/media_player.kitchen?token=abc&cache=1",
+            NowPlayingParsers.resolveHaPictureUrl("http://ha.local:8123/", t.artworkUrl),
+        )
+        assertEquals("https://cdn/x.jpg", NowPlayingParsers.resolveHaPictureUrl("http://ha.local:8123", "https://cdn/x.jpg"))
+    }
+
+    @Test
+    fun haMediaPlayerRadioFallsBackToChannel() {
+        val t = NowPlayingParsers.parseHaMediaPlayer(
+            JSONObject("""{"attributes":{"media_title":"Morning show","media_channel":"FIP"}}""")
+        )
+        assertEquals("Morning show", t.title)
+        assertEquals("", t.artist)
+        assertEquals("FIP", t.album)
+    }
+
+    @Test
+    fun spotifyTrack() {
+        val json = """{"is_playing":true,"item":{"name":"Get Lucky",
+          "artists":[{"name":"Daft Punk"},{"name":"Pharrell Williams"}],
+          "album":{"name":"Random Access Memories","images":[
+            {"url":"https://i.scdn.co/640","width":640,"height":640},
+            {"url":"https://i.scdn.co/300","width":300,"height":300}]}}}"""
+        val t = NowPlayingParsers.parseSpotifyCurrentlyPlaying(json)!!
+        assertEquals("Get Lucky", t.title)
+        assertEquals("Daft Punk, Pharrell Williams", t.artist)
+        assertEquals("Random Access Memories", t.album)
+        assertEquals("https://i.scdn.co/640", t.artworkUrl)
+    }
+
+    @Test
+    fun spotifyEpisodeAndEmpty() {
+        val json = """{"item":{"name":"Episode 12","show":{"name":"My Podcast","publisher":"ACME",
+          "images":[{"url":"https://i.scdn.co/show","width":640}]},
+          "images":[{"url":"https://i.scdn.co/ep","width":640}]}}"""
+        val t = NowPlayingParsers.parseSpotifyCurrentlyPlaying(json)!!
+        assertEquals("Episode 12", t.title)
+        assertEquals("ACME", t.artist)
+        assertEquals("My Podcast", t.album)
+        assertEquals("https://i.scdn.co/ep", t.artworkUrl)
+        assertNull(NowPlayingParsers.parseSpotifyCurrentlyPlaying(""))
+        assertNull(NowPlayingParsers.parseSpotifyCurrentlyPlaying("""{"is_playing":false,"item":null}"""))
+    }
+}

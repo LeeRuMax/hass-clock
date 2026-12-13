@@ -563,6 +563,19 @@ object HaClient {
         return null
     }
 
+    /** Like [getEntityState], but also returns the base URL that answered (to resolve relative entity_picture). */
+    fun getEntityStateWithBase(config: HaConfig, entityId: String, allowExternal: Boolean = true): Pair<String, JSONObject>? {
+        if (entityId.isBlank() || !config.isConfigured) return null
+        for (base in config.candidateUrls(allowExternal = allowExternal)) {
+            val r = request("GET", "$base/api/states/$entityId", config.token)
+            if (r.code in 200..299) {
+                val json = runCatching { JSONObject(r.body) }.getOrNull() ?: return null
+                return base to json
+            }
+        }
+        return null
+    }
+
     // --- Pure generic parser (unit-tested!) ---
 
     internal fun parseSyncData(statesJson: String, templateOutput: String): HaCache {

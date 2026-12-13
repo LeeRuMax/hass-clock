@@ -14,36 +14,32 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.leerumax.hassclock.alarm.AlarmScheduler
 import io.github.leerumax.hassclock.alarm.AlarmService
 import io.github.leerumax.hassclock.data.ClockStore
-import io.github.leerumax.hassclock.ui.components.HaIcons
-import io.github.leerumax.hassclock.ui.theme.HaBlue
-import io.github.leerumax.hassclock.ui.theme.HaError
+import io.github.leerumax.hassclock.media.NowPlaying
+import io.github.leerumax.hassclock.ui.screens.ClockHeader
+import io.github.leerumax.hassclock.ui.screens.ClockInline
+import io.github.leerumax.hassclock.ui.screens.PlayerCard
+import io.github.leerumax.hassclock.ui.screens.PlayerUi
+import io.github.leerumax.hassclock.ui.screens.RingingControls
 import io.github.leerumax.hassclock.ui.theme.HassClockTheme
-import io.github.leerumax.hassclock.ui.theme.SunriseAmber
 import io.github.leerumax.hassclock.util.LocaleHelper
 import kotlinx.coroutines.delay
-import java.time.LocalDate
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlin.time.Duration.Companion.milliseconds
 
 class AlarmRingingActivity : ComponentActivity() {
 
@@ -99,27 +95,36 @@ class AlarmRingingActivity : ComponentActivity() {
             addAction(AlarmService.ACTION_RINGING_CLOSED)
             addAction(AlarmService.ACTION_SPEAKER_LABEL_UPDATED)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(closeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(closeReceiver, filter)
-        }
+        ContextCompat.registerReceiver(this, closeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
-        val nowTime = LocalTime.now()
-        val timeText = alarm?.formattedTime() ?: "%02d:%02d".format(nowTime.hour, nowTime.minute)
-        val dateText = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE d MMM", LocaleHelper.activeLocale(this)))
         val label = alarm?.label?.ifBlank { getString(R.string.alarm_single) } ?: getString(R.string.alarm_single)
         val canSnooze = alarm?.snoozeEnabled ?: true
         val snoozeMin = alarm?.snoozeMinutes ?: 10
         val nfcName = alarm?.requireNfcTagName?.ifBlank { requiredNfcTagId } ?: ""
         val haButtonActive = settings.buttonConfig.enabled && store.current.haConfig.isConfigured
         val haButtonLabel = alarm?.buttonNameOverride?.ifBlank { settings.buttonConfig.friendlyName }.orEmpty()
+        // Shown in the player card until the service publishes real "now playing" metadata.
+        val plannedSoundTitle = alarm?.let { a -> a.spotifyTitle.ifBlank { a.ringtoneTitle } }.orEmpty()
+        val locale = LocaleHelper.activeLocale(this)
 
         setContent {
             HassClockTheme {
                 var holdingBypass by remember { mutableStateOf(false) }
                 var holdProgress by remember { mutableFloatStateOf(0f) }
+                val nowPlaying by NowPlaying.state.collectAsState()
+
+                // Current time (not the alarm's trigger time), refreshed on each second boundary.
+                var now by remember { mutableStateOf(LocalDateTime.now()) }
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        now = LocalDateTime.now()
+                        delay((1000L - (System.currentTimeMillis() % 1000L)).milliseconds)
+                    }
+                }
+                val timeText = "%02d:%02d".format(now.hour, now.minute)
+                val dateText = remember(now.toLocalDate(), locale) {
+                    now.toLocalDate().format(DateTimeFormatter.ofPattern("EEE d MMM", locale))
+                }
 
                 LaunchedEffect(holdingBypass) {
                     if (holdingBypass) {
@@ -127,11 +132,11 @@ class AlarmRingingActivity : ComponentActivity() {
                         val stepMs = 50L
                         var elapsed = 0L
                         while (holdingBypass && elapsed < totalMs) {
-                            delay(stepMs)
+                            delay(stepMs.milliseconds)
                             elapsed += stepMs
                             holdProgress = (elapsed.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
                         }
-                        if (holdingBypass && elapsed >= totalMs) {
+                        if (holdingBypass) {
                             sendServiceAction(AlarmService.ACTION_DISMISS)
                         }
                     } else {
@@ -139,7 +144,28 @@ class AlarmRingingActivity : ComponentActivity() {
                     }
                 }
 
-                Box(
+                val player = PlayerUi(
+                    info = nowPlaying,
+                    fallbackTitle = plannedSoundTitle,
+                    speakerLabel = speakerLabelState,
+                )
+                val controls: @Composable (Boolean, Dp) -> Unit = { horizontal, buttonHeight ->
+                    RingingControls(
+                        requiredNfc = requiredNfcTagId.isNotBlank(),
+                        nfcName = nfcName,
+                        nfcFeedback = nfcFeedback,
+                        holdProgress = holdProgress,
+                        onHoldChange = { holdingBypass = it },
+                        canSnooze = canSnooze,
+                        snoozeMin = snoozeMin,
+                        onDismiss = { sendServiceAction(AlarmService.ACTION_DISMISS) },
+                        onSnooze = { sendServiceAction(AlarmService.ACTION_SNOOZE) },
+                        horizontal = horizontal,
+                        buttonHeight = buttonHeight,
+                    )
+                }
+
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
@@ -147,146 +173,71 @@ class AlarmRingingActivity : ComponentActivity() {
                                 listOf(Color(0xFF0D1821), Color(0xFF111C26), Color(0xFF1C2733))
                             )
                         )
-                        .systemBarsPadding()
-                        .padding(28.dp),
+                        .safeDrawingPadding(),
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp),
-                    ) {
-                        Text(label, style = MaterialTheme.typography.headlineSmall, color = Color.White.copy(alpha = 0.9f))
-                        Spacer(Modifier.height(8.dp))
-                        Text(timeText, fontSize = 84.sp, fontWeight = FontWeight.Light, color = Color.White)
-                        Text(dateText, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.72f))
-                        if (speakerLabelState.isNotBlank()) {
-                            Spacer(Modifier.height(14.dp))
-                            Surface(
-                                color = HaBlue.copy(alpha = 0.18f),
-                                shape = RoundedCornerShape(10.dp),
+                    val landscape = this.maxWidth > this.maxHeight
+                    if (landscape) {
+                        // Landscape, two bands (height ratio 1:3):
+                        //  1. current time + date side by side (no alarm label), Dismiss, Snooze;
+                        //  2. the player (cover on the left, text on the right).
+                        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp)) {
+                            BoxWithConstraints(
+                                modifier = Modifier.weight(3f).fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart,
                             ) {
+                                // Cover as tall as the band (capped), text uses the remaining width.
+                                val artSize = minOf(this.maxHeight, this.maxWidth * 0.4f).coerceIn(0.dp, 320.dp)
+                                PlayerCard(player, artSize = artSize, horizontal = true)
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            BoxWithConstraints(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                val rowHeight = this.maxHeight
+                                // Time digits sized from the band height (~62 %), kept readable on any screen.
+                                val timeSize = with(LocalDensity.current) { (rowHeight * 0.62f).coerceIn(28.dp, 72.dp).toSp() }
+                                val buttonHeight = rowHeight.coerceIn(44.dp, 64.dp)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Icon(HaIcons.Speaker, contentDescription = null, tint = HaBlue, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(text = speakerLabelState, color = Color.White)
+                                    ClockInline(
+                                        timeText = timeText,
+                                        dateText = dateText,
+                                        timeSize = timeSize,
+                                        haButtonActive = haButtonActive,
+                                        haButtonLabel = haButtonLabel,
+                                    )
+                                    Box(Modifier.weight(1f)) { controls(true, buttonHeight) }
                                 }
                             }
                         }
-                        if (haButtonActive) {
-                            Spacer(Modifier.height(8.dp))
-                            Surface(
-                                color = Color.White.copy(alpha = 0.08f),
-                                shape = RoundedCornerShape(8.dp),
+                    } else {
+                        // Portrait: clock on top, player in the middle (cover fills the free space), buttons at the bottom.
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            ClockHeader(
+                                label = label,
+                                timeText = timeText,
+                                dateText = dateText,
+                                landscape = false,
+                                haButtonActive = haButtonActive,
+                                haButtonLabel = haButtonLabel,
+                            )
+                            BoxWithConstraints(
+                                modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                ) {
-                                    Icon(HaIcons.HomeAssistant, contentDescription = null, tint = HaBlue, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = haButtonLabel.ifBlank { stringResource(R.string.alarm_ringing_ha_button_active) },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White.copy(alpha = 0.8f),
-                                    )
-                                }
+                                // Leave ~150 dp under the cover for title (2 lines) / artist / album / speaker chip.
+                                // Below 56 dp the cover is hidden and only the text is shown (very small screens).
+                                val art = minOf(this.maxWidth * 0.78f, this.maxHeight - 150.dp).coerceIn(0.dp, 320.dp)
+                                PlayerCard(player, artSize = art, horizontal = false)
                             }
-                        }
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 36.dp),
-                    ) {
-                        if (requiredNfcTagId.isNotBlank()) {
-                            Surface(
-                                color = SunriseAmber.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.alarm_ringing_scan_nfc),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = SunriseAmber,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = nfcName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White.copy(alpha = 0.85f),
-                                    )
-                                    if (nfcFeedback.isNotBlank()) {
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = nfcFeedback,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = HaError,
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 5-second hold emergency dismiss so the user is never locked out away from home
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.White.copy(alpha = 0.10f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .pointerInput(Unit) {
-                                        awaitEachGesture {
-                                            awaitFirstDown(requireUnconsumed = false)
-                                            holdingBypass = true
-                                            waitForUpOrCancellation()
-                                            holdingBypass = false
-                                        }
-                                    },
-                            ) {
-                                Box(Modifier.fillMaxSize()) {
-                                    if (holdProgress > 0f) {
-                                        Box(
-                                            Modifier
-                                                .fillMaxHeight()
-                                                .fillMaxWidth(holdProgress)
-                                                .background(HaBlue.copy(alpha = 0.45f))
-                                        )
-                                    }
-                                    Text(
-                                        text = stringResource(R.string.alarm_ringing_hold_emergency),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        modifier = Modifier.align(Alignment.Center),
-                                    )
-                                }
-                            }
-                        } else {
-                            Button(
-                                onClick = { sendServiceAction(AlarmService.ACTION_DISMISS) },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = HaBlue, contentColor = Color(0xFF001E2E)),
-                                modifier = Modifier.fillMaxWidth().height(64.dp),
-                            ) {
-                                Text(stringResource(R.string.alarm_ringing_dismiss), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-
-                        if (canSnooze) {
-                            OutlinedButton(
-                                onClick = { sendServiceAction(AlarmService.ACTION_SNOOZE) },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                                modifier = Modifier.fillMaxWidth().height(56.dp),
-                            ) {
-                                Text(stringResource(R.string.alarm_ringing_snooze_min, snoozeMin), fontSize = 16.sp)
-                            }
+                            controls(false, 64.dp)
                         }
                     }
                 }
@@ -296,6 +247,13 @@ class AlarmRingingActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The ringing screen is visible: the service replaces the heads-up notification by a quiet one.
+        runCatching {
+            startService(Intent(this, AlarmService::class.java).apply {
+                action = AlarmService.ACTION_RINGING_SHOWN
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            })
+        }
         if (requiredNfcTagId.isNotBlank()) {
             val pi = PendingIntent.getActivity(
                 this,

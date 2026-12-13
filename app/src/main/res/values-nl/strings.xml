@@ -403,4 +403,10 @@
     <string name="sleep_samsung_channel_desc">Stille melding zodat Samsung Standen en routines de Slaapstand kan schakelen.</string>
     <string name="sleep_samsung_bedtime_started">HassClock bedtijd gestart (Samsung Routine-signaal)</string>
     <string name="sleep_samsung_wakeup">HassClock ontwaken (Samsung Routine-signaal)</string>
+
+    <!-- Backport API 22 / player screen & compact list -->
+    <string name="notif_channel_alarm_active">Alarm actief</string>
+    <string name="now_playing_alarm_tone">Alarmtoon</string>
+    <string name="alarms_view_compact">Compacte weergave</string>
+    <string name="alarms_view_cards">Uitgebreide weergave</string>
 </resources>

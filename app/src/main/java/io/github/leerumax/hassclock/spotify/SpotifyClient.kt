@@ -377,6 +377,17 @@ object SpotifyClient {
         return runCatching { JSONObject(r.body).optBoolean("is_playing", false) }.getOrDefault(false)
     }
 
+    /** Current track for the ringing screen (title, artists, album, cover), or null if nothing plays. */
+    fun getCurrentlyPlaying(
+        cfg: SpotifyConfig,
+        onUpdated: (SpotifyConfig) -> Unit,
+    ): io.github.leerumax.hassclock.media.NowPlayingParsers.Track? {
+        val fresh = refreshIfNeeded(cfg, onUpdated) ?: return null
+        val r = apiRequest("GET", "$API_BASE/me/player/currently-playing?additional_types=track,episode", fresh.accessToken)
+        if (r.code !in 200..299) return null // 204 = nothing playing
+        return io.github.leerumax.hassclock.media.NowPlayingParsers.parseSpotifyCurrentlyPlaying(r.body)
+    }
+
     fun pausePlayback(cfg: SpotifyConfig, deviceId: String = "", onUpdated: (SpotifyConfig) -> Unit): Boolean {
         val fresh = refreshIfNeeded(cfg, onUpdated) ?: return false
         val url = if (deviceId.isNotBlank()) {

@@ -29,7 +29,7 @@ object ArtworkLoader {
             Log.w(TAG, "not an http(s) URL: ${NowPlayingParsers.redactUrl(url)}")
             return null
         }
-        val tokenHost = runCatching { URL(tokenHostOf).host }.getOrNull().orEmpty()
+        val tokenUrl = runCatching { URL(tokenHostOf) }.getOrNull()
         var current = url
         // Redirects are followed by hand: HttpURLConnection does not follow http <-> https, which is
         // very common for station logos (http://…/favicon.png -> https://…).
@@ -43,7 +43,11 @@ object ArtworkLoader {
                     readTimeout = 6000
                     setRequestProperty("User-Agent", AppUserAgent.value)
                     setRequestProperty("Accept", "image/*")
-                    if (bearerToken.isNotBlank() && tokenHost.isNotEmpty() && u.host.equals(tokenHost, ignoreCase = true)) {
+                    // Same host AND port as Home Assistant: e.g. Music Assistant on :8095 of the same
+                    // machine must not receive the HA token.
+                    if (bearerToken.isNotBlank() && tokenUrl != null &&
+                        u.host.equals(tokenUrl.host, ignoreCase = true) && effectivePort(u) == effectivePort(tokenUrl)
+                    ) {
                         setRequestProperty("Authorization", "Bearer $bearerToken")
                     }
                 }
@@ -92,6 +96,8 @@ object ArtworkLoader {
         Log.w(TAG, "too many redirects: ${NowPlayingParsers.redactUrl(url)}")
         return null
     }
+
+    private fun effectivePort(u: URL): Int = if (u.port != -1) u.port else u.defaultPort
 
     private fun isSvg(contentType: String?, url: String, bytes: ByteArray): Boolean {
         if (contentType?.contains("svg", ignoreCase = true) == true) return true

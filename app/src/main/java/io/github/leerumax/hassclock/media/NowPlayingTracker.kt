@@ -33,16 +33,21 @@ class NowPlayingTracker {
     }
     private var lastArtKey = ""
     private var lastArt: Bitmap? = null
+    private var lastArtIsLogo = false
 
-    /** Radio stream played on the phone. [fallbackName] = station name stored in the alarm. */
+    /**
+     * Radio stream played on the phone. [fallbackName] = station name stored in the alarm.
+     * With [ma], the cover of the song currently announced by the station is looked up in
+     * Music Assistant; the station logo is used when MA has none.
+     */
     @Synchronized
-    fun startRadio(streamUrl: String, fallbackName: String) {
+    fun startRadio(streamUrl: String, fallbackName: String, ma: MaArtContext? = null) {
         val gen = restart()
         val station = PhoneAudioResolver.stationInfoFor(streamUrl)
         var stationName = station?.name?.ifBlank { null } ?: fallbackName.ifBlank { "Radio" }
         val logo = station?.faviconUrl.orEmpty()
         Log.i(TAG, "radio: station=${station != null} logo=${NowPlayingParsers.redactUrl(logo).ifBlank { "(none)" }}")
-        publish(gen, NowPlayingInfo(NowPlayingInfo.Kind.RADIO, title = stationName), logo, "")
+        publish(gen, NowPlayingInfo(NowPlayingInfo.Kind.RADIO, title = stationName), logo, "", logoUrl = logo)
         schedule(gen, initialDelayMs = 1_500L, periodMs = 20_000L) {
             val icy = IcyMetadata.fetch(streamUrl) ?: return@schedule
             if (station == null && icy.stationName.isNotBlank()) stationName = icy.stationName
@@ -52,7 +57,13 @@ class NowPlayingTracker {
             } else {
                 NowPlayingInfo(NowPlayingInfo.Kind.RADIO, title = title, artist = artist, album = stationName)
             }
-            publish(gen, info, logo, "")
+            val maArt = if (ma != null && title.isNotBlank()) MaArtworkLookup.lookup(ma, artist, title) else null
+            if (maArt != null) {
+                // Song cover from MA first, station logo if it cannot be downloaded.
+                publish(gen, info, maArt, "", fallbacks = maAlternatives(ma, maArt) + logo, logoUrl = logo)
+            } else {
+                publish(gen, info, logo, "", logoUrl = logo)
+            }
         }
     }
 
@@ -63,9 +74,13 @@ class NowPlayingTracker {
         publish(gen, NowPlayingInfo(NowPlayingInfo.Kind.RINGTONE, title = title), "", "")
     }
 
-    /** Home Assistant / Music Assistant media_player: polls its attributes every 5 s. */
+    /**
+     * Home Assistant / Music Assistant media_player: polls its attributes every 5 s.
+     * With [ma], the cover of the current track is looked up in Music Assistant first; the
+     * player's own picture (entity_picture_local / entity_picture) is used when MA has none.
+     */
     @Synchronized
-    fun startHaSpeaker(config: HaConfig, entityId: String, speakerName: String, allowExternal: Boolean) {
+    fun startHaSpeaker(config: HaConfig, entityId: String, speakerName: String, allowExternal: Boolean, ma: MaArtContext? = null) {
         val gen = restart()
         publish(gen, NowPlayingInfo(NowPlayingInfo.Kind.HA_SPEAKER, title = speakerName), "", "")
         schedule(gen, initialDelayMs = 2_000L, periodMs = 5_000L) {
@@ -77,13 +92,18 @@ class NowPlayingTracker {
             if (t.title.isBlank() && t.artist.isBlank()) return@schedule
             val art = NowPlayingParsers.resolveHaPictureUrl(base, t.artworkUrl)
             val fallback = NowPlayingParsers.resolveHaPictureUrl(base, t.artworkFallbackUrl)
-            // The HA token is only sent to the HA server itself (ArtworkLoader checks the host).
+            val maArt = if (ma != null && t.title.isNotBlank() && t.artist.isNotBlank()) {
+                MaArtworkLookup.lookup(ma, t.artist, t.title)
+            } else null
+            val primary = maArt ?: art
+            val fallbacks = if (maArt != null) maAlternatives(ma, maArt) + art + fallback else listOf(fallback)
+            // The HA token is only sent to the HA server itself (ArtworkLoader checks host and port).
             publish(
                 gen,
                 NowPlayingInfo(NowPlayingInfo.Kind.HA_SPEAKER, t.title, t.artist, t.album),
-                art,
+                primary,
                 config.token,
-                fallbackUrl = fallback,
+                fallbacks = fallbacks,
                 tokenHostOf = base,
             )
         }
@@ -106,6 +126,7 @@ class NowPlayingTracker {
         restart()
         lastArtKey = ""
         lastArt = null
+        lastArtIsLogo = false
     }
 
     fun shutdown() {
@@ -126,20 +147,35 @@ class NowPlayingTracker {
     }
 
     /**
+     * MA imageproxy URLs use the base URL MA announces, which for the add-on can be an address
+     * internal to the container. The add-on runs on the HA host, so also try the same URL
+     * (same port) on the host(s) the app uses to reach Home Assistant.
+     */
+    private fun maAlternatives(ma: MaArtContext?, url: String): List<String> {
+        if (ma == null || !url.contains("/imageproxy")) return emptyList()
+        return ma.config.candidateUrls(allowExternal = true)
+            .mapNotNull { runCatching { java.net.URL(it).host }.getOrNull() }
+            .map { NowPlayingParsers.rehostUrl(url, it) }
+            .filter { it != url }
+            .distinct()
+    }
+
+    /**
      * Publishes [info], downloading the artwork on the tracker thread when its URL changed.
-     * [fallbackUrl] is tried when [artUrl] fails. [token] is only sent to URLs on [tokenHostOf]'s host.
+     * [fallbacks] are tried in order when [artUrl] fails. [token] is only sent to [tokenHostOf]'s host and port.
      */
     private fun publish(
         gen: Int,
         info: NowPlayingInfo,
         artUrl: String,
         token: String,
-        fallbackUrl: String = "",
+        fallbacks: List<String> = emptyList(),
         tokenHostOf: String = "",
+        logoUrl: String = "",
     ) {
         if (gen != generation) return
         if (artUrl == lastArtKey) {
-            NowPlaying.set(info.copy(artwork = lastArt))
+            NowPlaying.set(info.copy(artwork = lastArt, artworkIsLogo = lastArtIsLogo))
             return
         }
         // Show the text immediately, then the artwork once downloaded.
@@ -147,20 +183,23 @@ class NowPlayingTracker {
         exec.execute {
             if (gen != generation) return@execute
             var bmp: Bitmap? = null
-            for (url in listOf(artUrl, fallbackUrl).filter { it.isNotBlank() }.distinct()) {
+            var used = ""
+            for (url in (listOf(artUrl) + fallbacks).filter { it.isNotBlank() }.distinct()) {
                 bmp = ArtworkLoader.load(url, token, tokenHostOf)
-                if (bmp != null) break
+                if (bmp != null) { used = url; break }
             }
             if (artUrl.isNotBlank()) {
-                Log.i(TAG, "${info.kind} artwork ${if (bmp != null) "loaded" else "FAILED"}: ${NowPlayingParsers.redactUrl(artUrl)}" +
-                    if (fallbackUrl.isNotBlank()) " (fallback ${NowPlayingParsers.redactUrl(fallbackUrl)})" else "")
+                Log.i(TAG, "${info.kind} artwork " +
+                    (if (bmp != null) "loaded from ${NowPlayingParsers.redactUrl(used)}" else "FAILED: ${NowPlayingParsers.redactUrl(artUrl)}") +
+                    if (fallbacks.any { it.isNotBlank() }) " (${fallbacks.count { it.isNotBlank() }} fallback(s))" else "")
             }
             synchronized(this) {
                 if (gen != generation) return@execute
                 lastArtKey = artUrl
                 lastArt = bmp
+                lastArtIsLogo = bmp != null && logoUrl.isNotBlank() && used == logoUrl
                 val cur = NowPlaying.state.value
-                if (cur.kind == info.kind) NowPlaying.set(cur.copy(artwork = bmp))
+                if (cur.kind == info.kind) NowPlaying.set(cur.copy(artwork = bmp, artworkIsLogo = lastArtIsLogo))
             }
         }
     }

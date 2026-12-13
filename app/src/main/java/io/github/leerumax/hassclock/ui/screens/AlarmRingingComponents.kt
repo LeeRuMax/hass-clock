@@ -180,7 +180,7 @@ private fun Artwork(info: NowPlayingInfo, size: Dp) {
     val shape = RoundedCornerShape(16.dp)
     val bmp = info.artwork
     val image = remember(bmp) { bmp?.asImageBitmap() }
-    if (image != null && info.kind == NowPlayingInfo.Kind.RADIO) {
+    if (image != null && info.artworkIsLogo) {
         // Station logos are often wide and transparent: show them whole (Fit), centered on the
         // gradient tile, instead of cropping them like an album cover.
         Box(

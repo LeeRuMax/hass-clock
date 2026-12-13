@@ -16,6 +16,8 @@ data class NowPlayingInfo(
     val album: String = "",
     /** Downloaded artwork (album cover, station logo), or null for the placeholder. */
     val artwork: Bitmap? = null,
+    /** True when [artwork] is a station logo (shown whole), false for an album cover (cropped). */
+    val artworkIsLogo: Boolean = false,
 ) {
     enum class Kind { NONE, RADIO, RINGTONE, HA_SPEAKER, SPOTIFY }
 

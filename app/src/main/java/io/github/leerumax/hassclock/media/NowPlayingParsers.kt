@@ -39,6 +39,70 @@ object NowPlayingParsers {
         )
     }
 
+    /**
+     * Picks the cover of the Music Assistant track matching [artist] / [title] in a
+     * `music_assistant.search` response (HA service_response: tracks[] with name, image,
+     * artists[].name and album.image). The title must match; the artist too when known.
+     * Returns the track image, else its album image, else null.
+     */
+    fun pickMaTrackArtwork(root: JSONObject, artist: String, title: String): String? {
+        val container = root.optJSONObject("service_response") ?: root
+        val tracks = container.optJSONArray("tracks") ?: return null
+        val wantTitle = normalizeForMatch(title)
+        val wantArtist = normalizeForMatch(artist)
+        if (wantTitle.isEmpty()) return null
+        var best: String? = null
+        var bestScore = 0
+        for (i in 0 until tracks.length()) {
+            val t = tracks.optJSONObject(i) ?: continue
+            val name = normalizeForMatch(t.optString("name", ""))
+            val titleScore = when {
+                name.isEmpty() -> 0
+                name == wantTitle -> 3
+                name.contains(wantTitle) || wantTitle.contains(name) -> 1
+                else -> 0
+            }
+            if (titleScore == 0) continue
+            var artistScore = 0
+            val artists = t.optJSONArray("artists")
+            if (artists != null) for (j in 0 until artists.length()) {
+                val a = normalizeForMatch(artists.optJSONObject(j)?.optString("name", "").orEmpty())
+                if (a.isEmpty() || wantArtist.isEmpty()) continue
+                val s = when {
+                    a == wantArtist -> 3
+                    a.contains(wantArtist) || wantArtist.contains(a) -> 2
+                    else -> 0
+                }
+                if (s > artistScore) artistScore = s
+            }
+            if (wantArtist.isNotEmpty() && artistScore == 0) continue
+            val image = t.optString("image", "").trim().takeUnless { it == "null" }.orEmpty()
+                .ifBlank { t.optJSONObject("album")?.optString("image", "")?.trim()?.takeUnless { it == "null" }.orEmpty() }
+            if (image.isBlank()) continue
+            // Prefer the exact title over versions that only match once "(Radio Edit)" etc. are stripped.
+            val exactBonus = if (t.optString("name", "").trim().equals(title.trim(), ignoreCase = true)) 1 else 0
+            val score = titleScore + artistScore + exactBonus
+            if (score > bestScore) { bestScore = score; best = image }
+        }
+        return best
+    }
+
+    /** Lowercase, no accents, no "(…)" / "[…]" / "feat." parts, punctuation collapsed to single spaces. */
+    fun normalizeForMatch(s: String): String {
+        var t = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+        t = t.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ")
+        t = t.replace(Regex("\\s(feat\\.?|ft\\.?|featuring)\\s.*$"), " ")
+        t = t.replace("&", " and ")
+        return t.replace(Regex("[^a-z0-9]+"), " ").trim()
+    }
+
+    /** Same URL on another host (scheme, port, path and query kept). Used for MA imageproxy URLs. */
+    fun rehostUrl(url: String, newHost: String): String {
+        val m = Regex("^(https?://)([^/:?#]+)(.*)$").find(url) ?: return url
+        return m.groupValues[1] + newHost + m.groupValues[3]
+    }
+
     /** URL without its query string (tokens), safe to log. */
     fun redactUrl(url: String): String = url.substringBefore('?').let { if (it.length < url.length) "$it?…" else it }
 

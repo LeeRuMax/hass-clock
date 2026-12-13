@@ -74,6 +74,40 @@ class NowPlayingParsersTest {
     }
 
     @Test
+    fun maTrackArtworkPicksMatchingTitleAndArtist() {
+        val resp = JSONObject(
+            """{"service_response":{"tracks":[
+              {"name":"Get Lucky (Radio Edit)","image":"https://cdn/edit.jpg",
+               "artists":[{"name":"Daft Punk"},{"name":"Pharrell Williams"}]},
+              {"name":"Get Lucky","image":"https://cdn/cover.jpg","artists":[{"name":"Daft Punk"}]},
+              {"name":"Get Lucky","image":"https://cdn/other.jpg","artists":[{"name":"Some Cover Band"}]}
+            ],"artists":[],"albums":[]}}"""
+        )
+        assertEquals("https://cdn/cover.jpg", NowPlayingParsers.pickMaTrackArtwork(resp, "Daft Punk", "Get Lucky"))
+        // Wrong artist only -> no cover (better the station logo than a wrong album).
+        assertNull(NowPlayingParsers.pickMaTrackArtwork(resp, "Unknown Artist", "Get Lucky"))
+    }
+
+    @Test
+    fun maTrackArtworkFallsBackToAlbumImageAndAccents() {
+        val resp = JSONObject(
+            """{"tracks":[{"name":"Alors on danse","image":null,
+              "artists":[{"name":"Stromae"}],
+              "album":{"name":"Cheese","image":"http://172.30.32.1:8095/imageproxy/abc?size=0"}}]}"""
+        )
+        assertEquals(
+            "http://172.30.32.1:8095/imageproxy/abc?size=0",
+            NowPlayingParsers.pickMaTrackArtwork(resp, "STROMAE", "Alors On Danse (feat. X)"),
+        )
+        assertEquals("celine dion", NowPlayingParsers.normalizeForMatch("Céline Dion [Live]"))
+        assertEquals("simon and garfunkel", NowPlayingParsers.normalizeForMatch("Simon & Garfunkel"))
+        assertEquals(
+            "http://192.168.1.10:8095/imageproxy/abc?size=0",
+            NowPlayingParsers.rehostUrl("http://172.30.32.1:8095/imageproxy/abc?size=0", "192.168.1.10"),
+        )
+    }
+
+    @Test
     fun spotifyTrack() {
         val json = """{"is_playing":true,"item":{"name":"Get Lucky",
           "artists":[{"name":"Daft Punk"},{"name":"Pharrell Williams"}],

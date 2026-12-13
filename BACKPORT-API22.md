@@ -108,6 +108,16 @@ Ces changements ne sont pas liés à l'API 22 : ils s'appliquent à toutes les v
       avec AndroidSVG, affichés en entier plutôt que recadrés), puis le titre en
       cours lu dans les métadonnées ICY (Shoutcast/Icecast) toutes les 20 s, si la radio les
       diffuse (pas de métadonnées ICY pour les flux HLS) ;
+    - **pochette du titre en cours via Music Assistant** (radio sur le téléphone et
+      haut-parleur HA) : à chaque nouveau morceau (artiste + titre), l'application lance
+      `music_assistant.search` via HA (filtre `artist`, puis recherche texte pour les anciennes
+      versions de MA), garde le morceau dont le titre et l'artiste correspondent, et télécharge
+      son image en HTTP : CDN du fournisseur, ou image proxy de MA. Si l'URL de l'image proxy
+      pointe vers une adresse interne de l'add-on, la même URL est réessayée sur l'hôte de HA.
+      Sans résultat, on garde l'image précédente (logo de la station, image de l'entité). Le
+      cache est fait par morceau. La recherche de pochette « radio » propre à MA (bibliothèque
+      puis MusicBrainz) ne tourne que quand MA lit lui-même le flux et n'est pas exposée par
+      son API, d'où cette approche ;
     - haut-parleur HA / Music Assistant : attributs `media_title`, `media_artist`,
       `media_album_name` et `entity_picture` de l'entité `media_player`, lus toutes les 5 s.
       Le jeton HA n'est envoyé qu'au serveur HA lui-même, jamais à un hébergeur de pochettes tiers ;

@@ -2,6 +2,7 @@ package io.github.leerumax.hassclock.alarm
 
 import io.github.leerumax.hassclock.media.NowPlaying
 import io.github.leerumax.hassclock.media.NowPlayingTracker
+import io.github.leerumax.hassclock.media.MaArtContext
 import io.github.leerumax.hassclock.compat.LegacyStreamPlayer
 import io.github.leerumax.hassclock.compat.Compat
 import android.app.Notification
@@ -259,7 +260,7 @@ class AlarmService : Service() {
                         ok = startOnHaSpeaker(haCfg, store.current.haCache, alarm)
                         if (ok) {
                             playingOnHaSpeaker = true
-                            nowPlayingTracker.startHaSpeaker(haCfg, alarm.haSpeakerEntityId, alarm.haSpeakerName, allowExternal = !settings.homeOnlyExternalSpeakers)
+                            nowPlayingTracker.startHaSpeaker(haCfg, alarm.haSpeakerEntityId, alarm.haSpeakerName, allowExternal = !settings.homeOnlyExternalSpeakers, ma = maArtContext())
                             scheduleExternalPlaybackWatchdog(alarm, isHaSpeaker = true)
                         }
                     }
@@ -456,7 +457,7 @@ class AlarmService : Service() {
     private fun playStreamUrlOnPhone(streamUrl: String, alarm: Alarm, tag: String) {
         stopMediaPlayer()
         updateSpeakerBanner(alarm, "${alarm.spotifyTitle.ifBlank { "Radio" }} ($tag)")
-        nowPlayingTracker.startRadio(streamUrl, alarm.spotifyTitle)
+        nowPlayingTracker.startRadio(streamUrl, alarm.spotifyTitle, ma = maArtContext())
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         runCatching {
             val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
@@ -875,6 +876,13 @@ class AlarmService : Service() {
             }
             handler.post(beepLoop)
         }
+    }
+
+    /** HA + Music Assistant entry used to look up the current song's cover, or null when MA is not set up. */
+    private fun maArtContext(): MaArtContext? {
+        val st = ClockStore.get(this).current
+        val entry = st.haCache.musicAssistantEntryId
+        return if (st.haConfig.isConfigured && entry.isNotBlank()) MaArtContext(st.haConfig, entry) else null
     }
 
     /** Display name of the ringtone actually played (the alarm's own title when it is the alarm's ringtone). */

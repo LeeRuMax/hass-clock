@@ -47,6 +47,23 @@ class NowPlayingParsersTest {
     }
 
     @Test
+    fun haMediaPlayerPrefersLocalProxyPicture() {
+        // Music Assistant: image "remotely accessible" -> entity_picture is the direct (often unreachable)
+        // MA URL, entity_picture_local the HA proxy. The proxy must be tried first.
+        val t = NowPlayingParsers.parseHaMediaPlayer(
+            JSONObject(
+                """{"attributes":{"media_title":"Get Lucky",
+                  "entity_picture":"http://172.30.32.1:8095/imageproxy?path=abc&size=512",
+                  "entity_picture_local":"/api/media_player_proxy/media_player.ma_kitchen?token=t&cache=c"}}"""
+            )
+        )
+        assertEquals("/api/media_player_proxy/media_player.ma_kitchen?token=t&cache=c", t.artworkUrl)
+        assertEquals("http://172.30.32.1:8095/imageproxy?path=abc&size=512", t.artworkFallbackUrl)
+        assertEquals("http://172.30.32.1:8095/imageproxy?…", NowPlayingParsers.redactUrl(t.artworkFallbackUrl))
+        assertEquals("https://x/y.png", NowPlayingParsers.redactUrl("https://x/y.png"))
+    }
+
+    @Test
     fun haMediaPlayerRadioFallsBackToChannel() {
         val t = NowPlayingParsers.parseHaMediaPlayer(
             JSONObject("""{"attributes":{"media_title":"Morning show","media_channel":"FIP"}}""")

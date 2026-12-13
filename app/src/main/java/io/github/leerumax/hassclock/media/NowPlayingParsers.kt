@@ -10,23 +10,37 @@ object NowPlayingParsers {
         val artist: String = "",
         val album: String = "",
         val artworkUrl: String = "",
+        /** Second choice when [artworkUrl] cannot be loaded (HA: the direct image URL). */
+        val artworkFallbackUrl: String = "",
     )
 
     /**
      * Home Assistant media_player state (GET /api/states/<entity>):
      * media_title, media_artist (or media_album_artist), media_album_name / media_series_title /
-     * media_channel, entity_picture (often relative: /api/media_player_proxy/...).
+     * media_channel, entity_picture / entity_picture_local.
+     *
+     * When the player says its image is "remotely accessible" (Music Assistant does), HA puts the
+     * DIRECT image URL in entity_picture — for the MA add-on often an internal address such as
+     * http://172.30.32.1:8095/imageproxy?… that the phone cannot reach — and the HA proxy URL
+     * (/api/media_player_proxy/…) in entity_picture_local. The proxy goes through HA, which the
+     * phone can reach, so it is tried first; the direct URL is kept as fallback.
      */
     fun parseHaMediaPlayer(state: JSONObject): Track {
         val a = state.optJSONObject("attributes") ?: return Track()
         fun s(key: String) = a.optString(key, "").trim().takeUnless { it == "null" }.orEmpty()
+        val local = s("entity_picture_local")
+        val picture = s("entity_picture")
         return Track(
             title = s("media_title"),
             artist = s("media_artist").ifBlank { s("media_album_artist") },
             album = s("media_album_name").ifBlank { s("media_series_title") }.ifBlank { s("media_channel") },
-            artworkUrl = s("entity_picture"),
+            artworkUrl = local.ifBlank { picture },
+            artworkFallbackUrl = if (local.isNotBlank() && picture != local) picture else "",
         )
     }
+
+    /** URL without its query string (tokens), safe to log. */
+    fun redactUrl(url: String): String = url.substringBefore('?').let { if (it.length < url.length) "$it?…" else it }
 
     /**
      * Spotify GET /v1/me/player/currently-playing. Tracks: item.name / item.artists / item.album.

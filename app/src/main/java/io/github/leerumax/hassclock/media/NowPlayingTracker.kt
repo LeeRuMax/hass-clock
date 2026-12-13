@@ -6,6 +6,7 @@ import io.github.leerumax.hassclock.ha.HaClient
 import io.github.leerumax.hassclock.ha.PhoneAudioResolver
 import io.github.leerumax.hassclock.model.HaConfig
 import io.github.leerumax.hassclock.spotify.SpotifyClient
+import android.util.Log
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
@@ -26,6 +27,10 @@ class NowPlayingTracker {
     private var task: ScheduledFuture<*>? = null
 
     @Volatile private var generation = 0
+
+    private companion object {
+        const val TAG = "HassClockArt"
+    }
     private var lastArtKey = ""
     private var lastArt: Bitmap? = null
 
@@ -36,6 +41,7 @@ class NowPlayingTracker {
         val station = PhoneAudioResolver.stationInfoFor(streamUrl)
         var stationName = station?.name?.ifBlank { null } ?: fallbackName.ifBlank { "Radio" }
         val logo = station?.faviconUrl.orEmpty()
+        Log.i(TAG, "radio: station=${station != null} logo=${NowPlayingParsers.redactUrl(logo).ifBlank { "(none)" }}")
         publish(gen, NowPlayingInfo(NowPlayingInfo.Kind.RADIO, title = stationName), logo, "")
         schedule(gen, initialDelayMs = 1_500L, periodMs = 20_000L) {
             val icy = IcyMetadata.fetch(streamUrl) ?: return@schedule
@@ -63,13 +69,23 @@ class NowPlayingTracker {
         val gen = restart()
         publish(gen, NowPlayingInfo(NowPlayingInfo.Kind.HA_SPEAKER, title = speakerName), "", "")
         schedule(gen, initialDelayMs = 2_000L, periodMs = 5_000L) {
-            val (base, state) = HaClient.getEntityStateWithBase(config, entityId, allowExternal) ?: return@schedule
+            val (base, state) = HaClient.getEntityStateWithBase(config, entityId, allowExternal) ?: run {
+                Log.w(TAG, "HA: state of $entityId unavailable")
+                return@schedule
+            }
             val t = NowPlayingParsers.parseHaMediaPlayer(state)
             if (t.title.isBlank() && t.artist.isBlank()) return@schedule
             val art = NowPlayingParsers.resolveHaPictureUrl(base, t.artworkUrl)
-            // Only send the HA token to the HA server itself, never to third-party artwork hosts.
-            val token = if (art.startsWith(base.trimEnd('/'))) config.token else ""
-            publish(gen, NowPlayingInfo(NowPlayingInfo.Kind.HA_SPEAKER, t.title, t.artist, t.album), art, token)
+            val fallback = NowPlayingParsers.resolveHaPictureUrl(base, t.artworkFallbackUrl)
+            // The HA token is only sent to the HA server itself (ArtworkLoader checks the host).
+            publish(
+                gen,
+                NowPlayingInfo(NowPlayingInfo.Kind.HA_SPEAKER, t.title, t.artist, t.album),
+                art,
+                config.token,
+                fallbackUrl = fallback,
+                tokenHostOf = base,
+            )
         }
     }
 
@@ -109,8 +125,18 @@ class NowPlayingTracker {
         }, initialDelayMs, periodMs, TimeUnit.MILLISECONDS)
     }
 
-    /** Publishes [info], downloading the artwork on the tracker thread when its URL changed. */
-    private fun publish(gen: Int, info: NowPlayingInfo, artUrl: String, token: String) {
+    /**
+     * Publishes [info], downloading the artwork on the tracker thread when its URL changed.
+     * [fallbackUrl] is tried when [artUrl] fails. [token] is only sent to URLs on [tokenHostOf]'s host.
+     */
+    private fun publish(
+        gen: Int,
+        info: NowPlayingInfo,
+        artUrl: String,
+        token: String,
+        fallbackUrl: String = "",
+        tokenHostOf: String = "",
+    ) {
         if (gen != generation) return
         if (artUrl == lastArtKey) {
             NowPlaying.set(info.copy(artwork = lastArt))
@@ -120,7 +146,15 @@ class NowPlayingTracker {
         NowPlaying.set(info.copy(artwork = null))
         exec.execute {
             if (gen != generation) return@execute
-            val bmp = if (artUrl.isBlank()) null else ArtworkLoader.load(artUrl, token)
+            var bmp: Bitmap? = null
+            for (url in listOf(artUrl, fallbackUrl).filter { it.isNotBlank() }.distinct()) {
+                bmp = ArtworkLoader.load(url, token, tokenHostOf)
+                if (bmp != null) break
+            }
+            if (artUrl.isNotBlank()) {
+                Log.i(TAG, "${info.kind} artwork ${if (bmp != null) "loaded" else "FAILED"}: ${NowPlayingParsers.redactUrl(artUrl)}" +
+                    if (fallbackUrl.isNotBlank()) " (fallback ${NowPlayingParsers.redactUrl(fallbackUrl)})" else "")
+            }
             synchronized(this) {
                 if (gen != generation) return@execute
                 lastArtKey = artUrl

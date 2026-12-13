@@ -410,4 +410,10 @@
     <string name="sleep_samsung_channel_desc">Notification silencieuse permettant à Samsung Modes et Routines d\'activer le mode sommeil.</string>
     <string name="sleep_samsung_bedtime_started">Coucher HassClock démarré (déclencheur Samsung Routine)</string>
     <string name="sleep_samsung_wakeup">Réveil HassClock (déclencheur Samsung Routine)</string>
+
+    <!-- Backport API 22 / player screen & compact list -->
+    <string name="notif_channel_alarm_active">Alarme en cours</string>
+    <string name="now_playing_alarm_tone">Sonnerie d\'alarme</string>
+    <string name="alarms_view_compact">Vue compacte</string>
+    <string name="alarms_view_cards">Vue détaillée</string>
 </resources>

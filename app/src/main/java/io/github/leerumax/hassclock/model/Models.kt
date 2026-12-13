@@ -792,6 +792,8 @@ data class AppSettings(
     val turnOffDndOnAlarm: Boolean = true,
     val appLanguage: String = "",
     val buttonConfig: HaButtonConfig = HaButtonConfig(),
+    /** Alarms tab: one line per alarm instead of the full card. */
+    val compactAlarmList: Boolean = false,
 ) {
     fun toJson() = JSONObject().apply {
         put("showSecondsOnWorldClock", showSecondsOnWorldClock)
@@ -808,6 +810,7 @@ data class AppSettings(
         put("turnOffDndOnAlarm", turnOffDndOnAlarm)
         put("appLanguage", appLanguage)
         put("buttonConfig", buttonConfig.toJson())
+        put("compactAlarmList", compactAlarmList)
     }
     companion object {
         fun fromJson(o: JSONObject?) = if (o == null) AppSettings() else AppSettings(
@@ -825,6 +828,7 @@ data class AppSettings(
             turnOffDndOnAlarm = o.optBoolean("turnOffDndOnAlarm", true),
             appLanguage = o.optString("appLanguage", ""),
             buttonConfig = HaButtonConfig.fromJson(o.optJSONObject("buttonConfig")),
+            compactAlarmList = o.optBoolean("compactAlarmList", false),
         )
     }
 }

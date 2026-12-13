@@ -87,6 +87,51 @@ Autres ajouts :
 - Paramètres / Coucher : la ligne « Accès Ne pas déranger » est masquée sous API 23
   (elle ne peut pas être accordée).
 
+## Fonctionnalités ajoutées dans ce fork
+
+Ces changements ne sont pas liés à l'API 22 : ils s'appliquent à toutes les versions d'Android.
+
+- **Plus de bandeau pendant la sonnerie** : tant que l'écran de sonnerie n'est pas affiché,
+  la notification reste prioritaire avec « intent plein écran » (c'est elle qui allume l'écran
+  et affiche l'alarme). Dès que l'écran de sonnerie est visible, il prévient le service
+  (`ACTION_RINGING_SHOWN`), qui republie la même notification sur un canal discret
+  (« Alarme en cours », importance basse, sans plein écran). Le bandeau disparaît. Android
+  impose de garder une notification pour un service au premier plan : elle reste
+  dans le volet, avec ses boutons Arrêter et Répéter.
+- **Écran de sonnerie de type lecteur** (`AlarmRingingActivity`,
+  `ui/screens/AlarmRingingComponents.kt`, paquet `media/`) :
+  - l'heure affichée est l'**heure courante**, mise à jour chaque seconde, et non plus
+    l'heure de déclenchement ;
+  - une carte lecteur affiche pochette, titre, artiste, album ou station, et la sortie
+    audio. Sources :
+    - radio sur le téléphone : nom et logo de la station (RadioBrowser), puis le titre en
+      cours lu dans les métadonnées ICY (Shoutcast/Icecast) toutes les 20 s, si la radio les
+      diffuse (pas de métadonnées ICY pour les flux HLS) ;
+    - haut-parleur HA / Music Assistant : attributs `media_title`, `media_artist`,
+      `media_album_name` et `entity_picture` de l'entité `media_player`, lus toutes les 5 s.
+      Le jeton HA n'est envoyé qu'au serveur HA lui-même, jamais à un hébergeur de pochettes tiers ;
+    - Spotify : `GET /v1/me/player/currently-playing` toutes les 5 s ;
+    - sonnerie locale : nom de la sonnerie, icône à la place de la pochette ;
+  - **portrait** : heure en haut, pochette au centre (taille adaptée à l'espace libre,
+    masquée sur les très petits écrans), boutons en bas. **Paysage** : deux bandes de
+    hauteur 1:3. En haut, l'heure et la date côte à côte (sans le libellé de l'alarme,
+    taille des chiffres calculée sur la hauteur de la bande), puis Arrêter et Répéter.
+    En mode NFC : l'indication NFC et le bouton d'appui long de secours. En bas, le
+    lecteur : pochette aussi haute que la bande (40 % de la largeur au plus), textes à droite.
+    Le contenu évite les encoches (`safeDrawingPadding`).
+- **Liste d'alarmes unifiée** : l'alarme de réveil du mode Coucher n'est plus mise à part.
+  Les en-têtes « Réveil » et « Alarmes » ont disparu, et toutes les alarmes sont triées par
+  heure, y compris dans le stockage (`ClockStore`). Activer ou désactiver cette alarme depuis
+  la liste met toujours à jour l'écran Coucher.
+- **Mode compact de la liste d'alarmes** : un bouton en haut de l'écran Alarmes bascule
+  entre cartes détaillées et une ligne par alarme (heure, jours, libellé, indicateurs
+  haut-parleur / lumière / NFC, interrupteur), d'environ 56 dp au lieu de 130 dp. Si la
+  source est Music Assistant ou Spotify, le même badge média que dans la vue détaillée
+  (icône radio / musique et titre, en bleu HA ou vert Spotify) s'affiche sur la ligne. Il
+  partage la largeur avec les jours et le libellé, chacun tronqué si nécessaire. Le choix est
+  mémorisé (`AppSettings.compactAlarmList`). En mode compact, « passer la prochaine » se fait
+  depuis la vue détaillée ; une alarme déjà passée affiche une icône ambre pour la rétablir.
+
 ## Limitations connues sous Android 5.1
 
 - **Ne pas déranger** : aucune API ne permet à une application de piloter le mode
@@ -125,5 +170,11 @@ Autres ajouts :
    - ajout de chacun des 8 widgets ;
    - sélecteur de langue (Système, English, Nederlands, Deutsch, Français, Español) :
      textes de l'application, notifications et widgets ;
-   - pré-alarme avec réveil Wi-Fi / HA (`NetworkWakeHelper`, ajouté en 0.8.1).
+   - pré-alarme avec réveil Wi-Fi / HA (`NetworkWakeHelper`, ajouté en 0.8.1) ;
+   - écran de sonnerie en **portrait et en paysage** (rotation pendant la sonnerie), avec :
+     radio sur le téléphone (logo + titre en cours), haut-parleur HA / Music Assistant,
+     Spotify, sonnerie locale, alarme NFC (appui long de secours), téléphone verrouillé ;
+   - absence de bandeau une fois l'écran de sonnerie affiché, alarme écran éteint et allumé ;
+   - mode compact : bascule, interrupteurs, ouverture de l'éditeur, alarme « passée »,
+     persistance après redémarrage de l'app.
 3. Lancer `./gradlew lintDebug` et vérifier qu'aucune erreur `NewApi` n'apparaît.

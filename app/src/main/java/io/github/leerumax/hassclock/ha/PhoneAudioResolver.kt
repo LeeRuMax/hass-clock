@@ -14,6 +14,14 @@ import java.net.URLEncoder
  */
 object PhoneAudioResolver {
 
+    /** Station name + logo found while resolving a stream URL (for the "now playing" screen). */
+    data class StationInfo(val name: String, val faviconUrl: String)
+
+    private val stationInfoByStreamUrl = java.util.concurrent.ConcurrentHashMap<String, StationInfo>()
+
+    /** Station info remembered for a stream URL returned by [resolveDirectStreamUrl], if any. */
+    fun stationInfoFor(streamUrl: String): StationInfo? = stationInfoByStreamUrl[streamUrl]
+
     private val RB_SERVERS = listOf(
         "https://de1.api.radio-browser.info",
         "https://nl1.api.radio-browser.info",
@@ -69,10 +77,20 @@ object PhoneAudioResolver {
             val arr = JSONArray(body)
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
+                val info = StationInfo(
+                    name = obj.optString("name", "").trim(),
+                    faviconUrl = obj.optString("favicon", "").trim(),
+                )
                 val resolved = obj.optString("url_resolved", "").trim()
-                if (resolved.startsWith("https://") || resolved.startsWith("http://")) return resolved
+                if (resolved.startsWith("https://") || resolved.startsWith("http://")) {
+                    stationInfoByStreamUrl[resolved] = info
+                    return resolved
+                }
                 val raw = obj.optString("url", "").trim()
-                if (raw.startsWith("https://") || raw.startsWith("http://")) return raw
+                if (raw.startsWith("https://") || raw.startsWith("http://")) {
+                    stationInfoByStreamUrl[raw] = info
+                    return raw
+                }
             }
             null
         } catch (e: Exception) {

@@ -69,7 +69,7 @@ object PhoneAudioResolver {
                 requestMethod = "GET"
                 connectTimeout = 2500
                 readTimeout = 4000
-                setRequestProperty("User-Agent", "HassClock/0.5")
+                setRequestProperty("User-Agent", io.github.leerumax.hassclock.util.AppUserAgent.value)
                 setRequestProperty("Accept", "application/json")
             }
             if (conn.responseCode !in 200..299) return null

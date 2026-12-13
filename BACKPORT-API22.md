@@ -104,7 +104,8 @@ Ces changements ne sont pas liés à l'API 22 : ils s'appliquent à toutes les v
     l'heure de déclenchement ;
   - une carte lecteur affiche pochette, titre, artiste, album ou station, et la sortie
     audio. Sources :
-    - radio sur le téléphone : nom et logo de la station (RadioBrowser), puis le titre en
+    - radio sur le téléphone : nom et logo de la station (RadioBrowser ; logos SVG rendus
+      avec AndroidSVG, affichés en entier plutôt que recadrés), puis le titre en
       cours lu dans les métadonnées ICY (Shoutcast/Icecast) toutes les 20 s, si la radio les
       diffuse (pas de métadonnées ICY pour les flux HLS) ;
     - haut-parleur HA / Music Assistant : attributs `media_title`, `media_artist`,
@@ -131,6 +132,13 @@ Ces changements ne sont pas liés à l'API 22 : ils s'appliquent à toutes les v
   partage la largeur avec les jours et le libellé, chacun tronqué si nécessaire. Le choix est
   mémorisé (`AppSettings.compactAlarmList`). En mode compact, « passer la prochaine » se fait
   depuis la vue détaillée ; une alarme déjà passée affiche une icône ambre pour la rétablir.
+
+### Requêtes vers des services tiers
+
+`util/AppUserAgent.kt` : RadioBrowser, métadonnées ICY et pochettes utilisent le
+User-Agent `HassClock/<version> (+https://github.com/lamauny/hass-clock) Android/<version>`.
+Wikimedia (qui héberge beaucoup de logos de stations) répond HTTP 429 aux clients qui ne
+s'identifient pas avec un nom et une URL ou un e-mail de contact.
 
 ## Limitations connues sous Android 5.1
 

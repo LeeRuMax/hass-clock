@@ -180,7 +180,24 @@ private fun Artwork(info: NowPlayingInfo, size: Dp) {
     val shape = RoundedCornerShape(16.dp)
     val bmp = info.artwork
     val image = remember(bmp) { bmp?.asImageBitmap() }
-    if (image != null) {
+    if (image != null && info.kind == NowPlayingInfo.Kind.RADIO) {
+        // Station logos are often wide and transparent: show them whole (Fit), centered on the
+        // gradient tile, instead of cropping them like an album cover.
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(size)
+                .clip(shape)
+                .background(Brush.linearGradient(listOf(HaBlue.copy(alpha = 0.30f), Color(0xFF1C2733)))),
+        ) {
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(size * 0.1f),
+            )
+        }
+    } else if (image != null) {
         Image(
             bitmap = image,
             contentDescription = null,

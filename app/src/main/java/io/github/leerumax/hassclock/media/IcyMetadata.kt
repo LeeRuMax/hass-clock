@@ -29,7 +29,7 @@ object IcyMetadata {
                     connectTimeout = 5000
                     readTimeout = 8000
                     setRequestProperty("Icy-MetaData", "1")
-                    setRequestProperty("User-Agent", "HassClock")
+                    setRequestProperty("User-Agent", io.github.leerumax.hassclock.util.AppUserAgent.value)
                 }
                 val code = conn.responseCode
                 if (code in 300..399) {

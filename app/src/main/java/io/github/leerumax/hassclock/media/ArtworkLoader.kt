@@ -2,7 +2,11 @@ package io.github.leerumax.hassclock.media
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.util.Log
+import com.caverock.androidsvg.SVG
+import io.github.leerumax.hassclock.util.AppUserAgent
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -37,7 +41,7 @@ object ArtworkLoader {
                     instanceFollowRedirects = false
                     connectTimeout = 4000
                     readTimeout = 6000
-                    setRequestProperty("User-Agent", "HassClock")
+                    setRequestProperty("User-Agent", AppUserAgent.value)
                     setRequestProperty("Accept", "image/*")
                     if (bearerToken.isNotBlank() && tokenHost.isNotEmpty() && u.host.equals(tokenHost, ignoreCase = true)) {
                         setRequestProperty("Authorization", "Bearer $bearerToken")
@@ -71,7 +75,7 @@ object ArtworkLoader {
                     }
                     out.toByteArray()
                 }
-                val bmp = decodeSampled(bytes)
+                val bmp = if (isSvg(conn.contentType, current, bytes)) decodeSvg(bytes) else decodeSampled(bytes)
                 if (bmp == null) {
                     Log.w(TAG, "not decodable (${conn.contentType}, ${bytes.size} B): ${NowPlayingParsers.redactUrl(current)}")
                 }
@@ -87,6 +91,36 @@ object ArtworkLoader {
         }
         Log.w(TAG, "too many redirects: ${NowPlayingParsers.redactUrl(url)}")
         return null
+    }
+
+    private fun isSvg(contentType: String?, url: String, bytes: ByteArray): Boolean {
+        if (contentType?.contains("svg", ignoreCase = true) == true) return true
+        if (url.substringBefore('?').endsWith(".svg", ignoreCase = true)) return true
+        val head = String(bytes, 0, minOf(bytes.size, 256), Charsets.UTF_8).trimStart()
+        return head.startsWith("<svg") || (head.startsWith("<?xml") && head.contains("<svg"))
+    }
+
+    /**
+     * Station logos are often SVG, which BitmapFactory cannot decode: render it with AndroidSVG to a
+     * bitmap whose longest side is [TARGET_PX], keeping the aspect ratio.
+     */
+    private fun decodeSvg(bytes: ByteArray): Bitmap? = try {
+        val svg = SVG.getFromInputStream(ByteArrayInputStream(bytes))
+        val viewBox = svg.documentViewBox
+        val w0 = svg.documentWidth.takeIf { it > 0f } ?: viewBox?.width()?.takeIf { it > 0f } ?: TARGET_PX.toFloat()
+        val h0 = svg.documentHeight.takeIf { it > 0f } ?: viewBox?.height()?.takeIf { it > 0f } ?: TARGET_PX.toFloat()
+        if (viewBox == null) svg.setDocumentViewBox(0f, 0f, w0, h0)
+        val scale = TARGET_PX / maxOf(w0, h0)
+        val w = (w0 * scale).toInt().coerceIn(1, TARGET_PX)
+        val h = (h0 * scale).toInt().coerceIn(1, TARGET_PX)
+        svg.setDocumentWidth(w.toFloat())
+        svg.setDocumentHeight(h.toFloat())
+        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { svg.renderToCanvas(Canvas(it)) }
+    } catch (e: Exception) {
+        Log.w(TAG, "SVG render failed: ${e.javaClass.simpleName}: ${e.message}")
+        null
+    } catch (_: OutOfMemoryError) {
+        null
     }
 
     private fun decodeSampled(bytes: ByteArray): Bitmap? {

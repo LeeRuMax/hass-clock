@@ -2,6 +2,10 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.8.2] - 2026-12-14
+### Changed
+- **Android 16 (`targetSdk = 36`) Play Store Compliance:** Bumped `targetSdk` from `35` to `36` to satisfy Google Play's Android 16 target API requirement and added graceful `onTimeout()` handling to `WakeUpLightService`.
+
 ## [0.8.1] - 2026-12-09
 ### Fixed
 - **Doze-resilient pre-alarm Wi-Fi & Home Assistant warmup (`NetworkWakeHelper.kt`, `AlarmScheduler.kt`, `AlarmReceiver.kt`, `HaClient.kt`, `WakeUpLightService.kt`, `AlarmService.kt`):**

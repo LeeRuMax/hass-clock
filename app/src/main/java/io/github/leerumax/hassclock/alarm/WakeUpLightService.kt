@@ -140,6 +140,11 @@ class WakeUpLightService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        cancelled = true
+        stopSelf()
+    }
+
     override fun onDestroy() {
         cancelled = true
         handler.removeCallbacksAndMessages(null)

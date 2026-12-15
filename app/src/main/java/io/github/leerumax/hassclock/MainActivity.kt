@@ -282,14 +282,15 @@ private fun HassClockApp(
                 }
             },
             onSave = { updated ->
-                store.upsertAlarm(updated)
-                if (updated.isBedtimeWakeAlarm) {
+                val enabledAlarm = updated.copy(enabled = true, skipUntilEpochMs = 0L)
+                store.upsertAlarm(enabledAlarm)
+                if (enabledAlarm.isBedtimeWakeAlarm) {
                     store.updateBedtime {
                         it.copy(
-                            wakeHour = updated.hour,
-                            wakeMinute = updated.minute,
-                            activeDays = updated.repeatDays,
-                            wakeAlarmEnabled = updated.enabled,
+                            wakeHour = enabledAlarm.hour,
+                            wakeMinute = enabledAlarm.minute,
+                            activeDays = enabledAlarm.repeatDays,
+                            wakeAlarmEnabled = true,
                         )
                     }
                 }

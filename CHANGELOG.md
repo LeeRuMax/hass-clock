@@ -2,6 +2,10 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.8.3] - 2026-12-16
+### Improved
+- **Auto-enable alarm on Save (`MainActivity.kt`):** Tapping **Save** in the alarm editor now automatically enables the alarm (`enabled = true`, clears any active *Skip next*, and enables `bedtime.wakeAlarmEnabled` for the bedtime wake-up alarm), matching standard Android alarm clock UX.
+
 ## [0.8.2] - 2026-12-14
 ### Changed
 - **Android 16 (`targetSdk = 36`) Play Store Compliance:** Bumped `targetSdk` from `35` to `36` to satisfy Google Play's Android 16 target API requirement and added graceful `onTimeout()` handling to `WakeUpLightService`.
